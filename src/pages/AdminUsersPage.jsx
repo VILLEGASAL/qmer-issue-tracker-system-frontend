@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Building2,
   Check,
   Copy,
   Eye,
@@ -28,11 +29,10 @@ const ROLE_LABELS = {
   focal_person: 'Focal Person',
 };
 
-const ROLE_OPTIONS = [
-  { value: 'all', label: 'All Roles' },
-  { value: 'focal_person', label: 'Focal Person' },
-  { value: 'trainer', label: 'Trainer' },
+const STAFF_ROLE_OPTIONS = [
+  { value: 'all', label: 'All Staff Roles' },
   { value: 'support', label: 'Support Staff' },
+  { value: 'trainer', label: 'Trainer' },
   { value: 'admin', label: 'Admin' },
   { value: 'super_admin', label: 'Super Admin' },
 ];
@@ -59,9 +59,13 @@ function formatDate(isoString) {
 
 function getDisplayName(account) {
   if (account?.full_name) return account.full_name;
-  return [account?.first_name, account?.middle_name, account?.last_name]
-    .filter(Boolean)
-    .join(' ') || account?.username || 'Unnamed User';
+  return (
+    [account?.first_name, account?.middle_name, account?.last_name]
+      .filter(Boolean)
+      .join(' ') ||
+    account?.username ||
+    'Unnamed User'
+  );
 }
 
 export function AdminUsersPage() {
@@ -72,8 +76,9 @@ export function AdminUsersPage() {
   const [loadError, setLoadError] = useState('');
   const [feedback, setFeedback] = useState(null); // { variant, title, message }
 
+  const [activeTab, setActiveTab] = useState('focal_persons'); // 'focal_persons' | 'qmer_staff'
   const [searchQuery, setSearchQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState('all');
+  const [staffRoleFilter, setStaffRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'inactive' | 'active'
 
   // Create Staff modal state
@@ -120,10 +125,33 @@ export function AdminUsersPage() {
     return () => controller.abort();
   }, [fetchUsers]);
 
+  const focalPersons = useMemo(
+    () => users.filter((account) => account.role === 'focal_person'),
+    [users]
+  );
+
+  const qmerStaff = useMemo(
+    () => users.filter((account) => account.role !== 'focal_person'),
+    [users]
+  );
+
+  const pendingFocalCount = useMemo(
+    () => focalPersons.filter((account) => !account.is_active).length,
+    [focalPersons]
+  );
+
+  const tabBaseList = activeTab === 'focal_persons' ? focalPersons : qmerStaff;
+
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return users.filter((account) => {
-      if (roleFilter !== 'all' && account.role !== roleFilter) return false;
+    return tabBaseList.filter((account) => {
+      if (
+        activeTab === 'qmer_staff' &&
+        staffRoleFilter !== 'all' &&
+        account.role !== staffRoleFilter
+      ) {
+        return false;
+      }
       if (statusFilter === 'active' && !account.is_active) return false;
       if (statusFilter === 'inactive' && account.is_active) return false;
       if (q) {
@@ -136,10 +164,17 @@ export function AdminUsersPage() {
       }
       return true;
     });
-  }, [users, searchQuery, roleFilter, statusFilter]);
+  }, [tabBaseList, activeTab, searchQuery, staffRoleFilter, statusFilter]);
 
   const activeCount = useMemo(() => users.filter((u) => u.is_active).length, [users]);
   const inactiveCount = users.length - activeCount;
+
+  function handleTabChange(nextTab) {
+    setActiveTab(nextTab);
+    setSearchQuery('');
+    setStaffRoleFilter('all');
+    setStatusFilter('all');
+  }
 
   function canToggleStatus(account) {
     if (!currentUser) return false;
@@ -235,6 +270,7 @@ export function AdminUsersPage() {
       setCreateForm(INITIAL_CREATE_FORM);
       setShowCreatePassword(false);
       setCreateOpen(false);
+      setActiveTab('qmer_staff');
       setFeedback({
         variant: 'success',
         title: 'Staff account created',
@@ -343,9 +379,11 @@ export function AdminUsersPage() {
 
   function clearFilters() {
     setSearchQuery('');
-    setRoleFilter('all');
+    setStaffRoleFilter('all');
     setStatusFilter('all');
   }
+
+  const isFocalTab = activeTab === 'focal_persons';
 
   return (
     <div className="admin-users-page">
@@ -358,7 +396,8 @@ export function AdminUsersPage() {
             </span>
           </div>
           <p className="admin-users-page__subtext">
-            Whitelist facility signups, manage staff accounts, and issue one-time password resets.
+            Whitelist focal person signups, manage QMeR staff accounts, and issue one-time password
+            resets.
           </p>
         </div>
 
@@ -377,6 +416,34 @@ export function AdminUsersPage() {
             <span>Add Staff Account</span>
           </Button>
         </div>
+      </div>
+
+      {/* Category Tabs: Focal Persons vs QMeR Staff */}
+      <div className="admin-users-tabs" role="tablist" aria-label="Account categories">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isFocalTab}
+          className={`admin-users-tab ${isFocalTab ? 'admin-users-tab--active' : ''}`}
+          onClick={() => handleTabChange('focal_persons')}
+        >
+          <span>Focal Persons</span>
+          <span className="admin-users-tab__count mono">{focalPersons.length}</span>
+          {pendingFocalCount > 0 && (
+            <span className="admin-users-tab__pending mono">{pendingFocalCount} pending</span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!isFocalTab}
+          className={`admin-users-tab ${!isFocalTab ? 'admin-users-tab--active' : ''}`}
+          onClick={() => handleTabChange('qmer_staff')}
+        >
+          <span>QMeR Staff</span>
+          <span className="admin-users-tab__count mono">{qmerStaff.length}</span>
+        </button>
       </div>
 
       {feedback && (
@@ -406,26 +473,32 @@ export function AdminUsersPage() {
           <input
             type="search"
             className="form-input admin-users-search__input"
-            placeholder="Search by name or @username..."
+            placeholder={
+              isFocalTab
+                ? 'Search focal person by name, @username, or facility...'
+                : 'Search staff by name or @username...'
+            }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label="Search user accounts"
+            aria-label={isFocalTab ? 'Search focal persons' : 'Search QMeR staff'}
           />
         </div>
 
         <div className="admin-users-filters">
-          <select
-            className="form-select admin-users-role-select"
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            aria-label="Filter by role"
-          >
-            {ROLE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          {!isFocalTab && (
+            <select
+              className="form-select admin-users-role-select"
+              value={staffRoleFilter}
+              onChange={(e) => setStaffRoleFilter(e.target.value)}
+              aria-label="Filter by staff role"
+            >
+              {STAFF_ROLE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
 
           <div className="admin-users-status-group" role="group" aria-label="Filter by status">
             {[
@@ -454,17 +527,27 @@ export function AdminUsersPage() {
         </div>
       ) : filteredUsers.length === 0 ? (
         <EmptyState
-          title={users.length === 0 ? 'No user accounts found' : 'No matching accounts'}
+          title={
+            tabBaseList.length === 0
+              ? isFocalTab
+                ? 'No focal persons registered yet'
+                : 'No QMeR staff accounts found'
+              : 'No matching accounts'
+          }
           description={
-            users.length === 0
-              ? 'User accounts will appear here once facility staff register or you add support staff.'
-              : 'Try adjusting your search query, role filter, or account status filter.'
+            tabBaseList.length === 0
+              ? isFocalTab
+                ? 'Hospital and RHU focal persons will appear here once they register an account.'
+                : 'Add support staff, trainers, or admin accounts to manage EMR issues.'
+              : 'Try adjusting your search query or filters.'
           }
           action={
-            users.length === 0 ? (
-              <Button variant="primary" onClick={openCreateModal}>
-                Add Staff Account
-              </Button>
+            tabBaseList.length === 0 ? (
+              !isFocalTab ? (
+                <Button variant="primary" onClick={openCreateModal}>
+                  Add Staff Account
+                </Button>
+              ) : undefined
             ) : (
               <Button variant="secondary" onClick={clearFilters}>
                 Clear Filters
@@ -480,7 +563,7 @@ export function AdminUsersPage() {
               <thead>
                 <tr>
                   <th>User</th>
-                  <th>Role</th>
+                  <th>{isFocalTab ? 'Facility' : 'Role'}</th>
                   <th>Status</th>
                   <th>Created</th>
                   <th className="admin-users-table__actions-col">Actions</th>
@@ -512,9 +595,24 @@ export function AdminUsersPage() {
                         </div>
                       </td>
                       <td>
-                        <span className={`role-pill role-pill--${account.role}`}>
-                          {ROLE_LABELS[account.role] || account.role}
-                        </span>
+                        {isFocalTab ? (
+                          account.facility_name ? (
+                            <div className="user-facility-cell">
+                              <Building2
+                                size={14}
+                                className="user-facility-cell__icon"
+                                aria-hidden="true"
+                              />
+                              <span>{account.facility_name}</span>
+                            </div>
+                          ) : (
+                            <span className="user-facility-cell__empty">Unassigned</span>
+                          )
+                        ) : (
+                          <span className={`role-pill role-pill--${account.role}`}>
+                            {ROLE_LABELS[account.role] || account.role}
+                          </span>
+                        )}
                       </td>
                       <td>
                         <span
@@ -603,10 +701,23 @@ export function AdminUsersPage() {
                     </span>
                   </div>
 
+                  {isFocalTab && (
+                    <div className="user-card__facility">
+                      <Building2
+                        size={14}
+                        className="user-facility-cell__icon"
+                        aria-hidden="true"
+                      />
+                      <span>{account.facility_name || 'Unassigned facility'}</span>
+                    </div>
+                  )}
+
                   <div className="user-card__badges">
-                    <span className={`role-pill role-pill--${account.role}`}>
-                      {ROLE_LABELS[account.role] || account.role}
-                    </span>
+                    {!isFocalTab && (
+                      <span className={`role-pill role-pill--${account.role}`}>
+                        {ROLE_LABELS[account.role] || account.role}
+                      </span>
+                    )}
                     {account.must_change_password && (
                       <span className="user-meta-tag user-meta-tag--warning">Reset Required</span>
                     )}
