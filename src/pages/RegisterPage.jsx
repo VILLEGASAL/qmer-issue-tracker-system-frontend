@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { api } from '../api/client.js';
@@ -6,8 +6,6 @@ import { getDefaultRouteForRole, useAuth } from '../context/AuthContext.jsx';
 import { AuthLayout } from '../components/layout/AuthLayout.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
 import { Button } from '../components/ui/Button.jsx';
-
-const NEW_FACILITY_OPTION = '__new__';
 
 export function RegisterPage() {
   const { register, isAuthenticated, user } = useAuth();
@@ -20,7 +18,6 @@ export function RegisterPage() {
   const [middleName, setMiddleName] = useState('');
   const [lastName, setLastName] = useState('');
   const [selectedFacility, setSelectedFacility] = useState('');
-  const [customFacilityName, setCustomFacilityName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -31,34 +28,33 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [registeredAccount, setRegisteredAccount] = useState(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const loadFacilities = useCallback((signal) => {
     setFacilitiesLoading(true);
     setFacilitiesError('');
 
     api
-      .get('/api/v1/facilities', { auth: false, signal: controller.signal })
+      .get('/api/v1/facilities', { auth: false, signal })
       .then((data) => {
         const list = Array.isArray(data) ? data : data?.items || [];
         setFacilities(list);
-        if (list.length === 0) {
-          setSelectedFacility(NEW_FACILITY_OPTION);
-        }
       })
       .catch((err) => {
         if (err.name !== 'AbortError') {
-          setFacilitiesError('Could not load facility list. You can enter your facility name below.');
-          setSelectedFacility(NEW_FACILITY_OPTION);
+          setFacilitiesError('Could not load official facilities. Please retry.');
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) {
+        if (!signal?.aborted) {
           setFacilitiesLoading(false);
         }
       });
-
-    return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadFacilities(controller.signal);
+    return () => controller.abort();
+  }, [loadFacilities]);
 
   if (isAuthenticated && user) {
     const target = user.must_change_password
@@ -80,13 +76,6 @@ export function RegisterPage() {
 
     if (!selectedFacility) {
       errors.facility = 'Please select your hospital or RHU.';
-    } else if (selectedFacility === NEW_FACILITY_OPTION) {
-      const trimmedFacility = customFacilityName.trim();
-      if (!trimmedFacility) {
-        errors.customFacilityName = 'Please enter your hospital or RHU name.';
-      } else if (trimmedFacility.length < 2 || trimmedFacility.length > 255) {
-        errors.customFacilityName = 'Facility name must be between 2 and 255 characters.';
-      }
     }
 
     if (!trimmedUser) {
@@ -128,8 +117,8 @@ export function RegisterPage() {
         middle_name: middleName || null,
         username,
         password,
-        facility_id: selectedFacility !== NEW_FACILITY_OPTION ? selectedFacility : null,
-        facility_name: selectedFacility === NEW_FACILITY_OPTION ? customFacilityName : null,
+        facility_id: selectedFacility,
+        facility_name: null,
       };
 
       const created = await register(payload);
@@ -149,8 +138,9 @@ export function RegisterPage() {
   if (registeredAccount) {
     return (
       <AuthLayout
+        layout="split"
         title="Registration Submitted"
-        subtitle="Your facility account is awaiting administrator whitelisting."
+        subtitle="Your focal person account is awaiting administrator whitelisting."
         footer={
           <>
             Already activated? <Link to="/login">Return to Sign In</Link>
@@ -174,12 +164,11 @@ export function RegisterPage() {
     );
   }
 
-  const isCustomFacility = selectedFacility === NEW_FACILITY_OPTION;
-
   return (
     <AuthLayout
-      title="Register Facility Account"
-      subtitle="Create a health facility account to report and track EMR issues."
+      layout="split"
+      title="Register Focal Person"
+      subtitle="Create a health facility focal person account to report EMR concerns."
       footer={
         <>
           Already have an account? <Link to="/login">Sign in</Link>
@@ -192,7 +181,16 @@ export function RegisterPage() {
         </Alert>
       )}
 
-      {facilitiesError && <Alert variant="info">{facilitiesError}</Alert>}
+      {facilitiesError && (
+        <Alert variant="error" title="Facilities unavailable">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+            <span>{facilitiesError}</span>
+            <Button variant="secondary" size="sm" onClick={() => loadFacilities()}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
+      )}
 
       <form className="form-stack" onSubmit={handleSubmit} noValidate>
         <div className="form-row-2">
@@ -204,6 +202,7 @@ export function RegisterPage() {
               id="reg-first-name"
               name="first_name"
               type="text"
+              maxLength={100}
               autoComplete="given-name"
               className={`form-input ${fieldErrors.firstName ? 'form-input--error' : ''}`}
               placeholder="e.g., Maria"
@@ -222,6 +221,7 @@ export function RegisterPage() {
               id="reg-last-name"
               name="last_name"
               type="text"
+              maxLength={100}
               autoComplete="family-name"
               className={`form-input ${fieldErrors.lastName ? 'form-input--error' : ''}`}
               placeholder="e.g., Santos"
@@ -241,6 +241,7 @@ export function RegisterPage() {
             id="reg-middle-name"
             name="middle_name"
             type="text"
+            maxLength={100}
             autoComplete="additional-name"
             className="form-input"
             placeholder="Optional"
@@ -260,41 +261,23 @@ export function RegisterPage() {
             className={`form-select ${fieldErrors.facility ? 'form-select--error' : ''}`}
             value={selectedFacility}
             onChange={(e) => setSelectedFacility(e.target.value)}
-            disabled={submitting || facilitiesLoading}
+            disabled={submitting || facilitiesLoading || facilities.length === 0}
           >
             <option value="">
-              {facilitiesLoading ? 'Loading known facilities...' : 'Select your hospital or RHU'}
+              {facilitiesLoading
+                ? 'Loading facilities...'
+                : facilities.length === 0
+                  ? 'No active facilities available'
+                  : 'Select your hospital or RHU'}
             </option>
             {facilities.map((facility) => (
               <option key={facility.id} value={facility.id}>
                 {facility.facility_name}
               </option>
             ))}
-            <option value={NEW_FACILITY_OPTION}>+ My facility is not listed</option>
           </select>
           {fieldErrors.facility && <span className="form-error">{fieldErrors.facility}</span>}
         </div>
-
-        {isCustomFacility && (
-          <div className="form-field">
-            <label htmlFor="reg-custom-facility" className="form-label">
-              Facility Name <span className="form-label__required">*</span>
-            </label>
-            <input
-              id="reg-custom-facility"
-              name="facility_name"
-              type="text"
-              className={`form-input ${fieldErrors.customFacilityName ? 'form-input--error' : ''}`}
-              placeholder="Enter official Hospital or RHU name"
-              value={customFacilityName}
-              onChange={(e) => setCustomFacilityName(e.target.value)}
-              disabled={submitting}
-            />
-            {fieldErrors.customFacilityName && (
-              <span className="form-error">{fieldErrors.customFacilityName}</span>
-            )}
-          </div>
-        )}
 
         <div className="form-field">
           <label htmlFor="reg-username" className="form-label">
@@ -304,6 +287,7 @@ export function RegisterPage() {
             id="reg-username"
             name="username"
             type="text"
+            maxLength={100}
             autoComplete="username"
             className={`form-input ${fieldErrors.username ? 'form-input--error' : ''}`}
             placeholder="e.g., maria.santos (no spaces)"
@@ -314,58 +298,62 @@ export function RegisterPage() {
           {fieldErrors.username && <span className="form-error">{fieldErrors.username}</span>}
         </div>
 
-        <div className="form-field">
-          <label htmlFor="reg-password" className="form-label">
-            Password <span className="form-label__required">*</span>
-          </label>
-          <div className="form-input-group">
+        <div className="form-row-2">
+          <div className="form-field">
+            <label htmlFor="reg-password" className="form-label">
+              Password <span className="form-label__required">*</span>
+            </label>
+            <div className="form-input-group">
+              <input
+                id="reg-password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                maxLength={128}
+                autoComplete="new-password"
+                className={`form-input ${fieldErrors.password ? 'form-input--error' : ''}`}
+                placeholder="At least 8 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={submitting}
+              />
+              <button
+                type="button"
+                className="form-input-toggle"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                tabIndex={-1}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            {fieldErrors.password && <span className="form-error">{fieldErrors.password}</span>}
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="reg-confirm-password" className="form-label">
+              Confirm Password <span className="form-label__required">*</span>
+            </label>
             <input
-              id="reg-password"
-              name="password"
+              id="reg-confirm-password"
+              name="confirm_password"
               type={showPassword ? 'text' : 'password'}
+              maxLength={128}
               autoComplete="new-password"
-              className={`form-input ${fieldErrors.password ? 'form-input--error' : ''}`}
-              placeholder="At least 8 characters"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              className={`form-input ${fieldErrors.confirmPassword ? 'form-input--error' : ''}`}
+              placeholder="Re-enter password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
               disabled={submitting}
             />
-            <button
-              type="button"
-              className="form-input-toggle"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              tabIndex={-1}
-            >
-              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
+            {fieldErrors.confirmPassword && (
+              <span className="form-error">{fieldErrors.confirmPassword}</span>
+            )}
           </div>
-          {fieldErrors.password && <span className="form-error">{fieldErrors.password}</span>}
-        </div>
-
-        <div className="form-field">
-          <label htmlFor="reg-confirm-password" className="form-label">
-            Confirm Password <span className="form-label__required">*</span>
-          </label>
-          <input
-            id="reg-confirm-password"
-            name="confirm_password"
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="new-password"
-            className={`form-input ${fieldErrors.confirmPassword ? 'form-input--error' : ''}`}
-            placeholder="Re-enter your password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            disabled={submitting}
-          />
-          {fieldErrors.confirmPassword && (
-            <span className="form-error">{fieldErrors.confirmPassword}</span>
-          )}
         </div>
 
         <div className="form-actions">
           <Button type="submit" variant="primary" loading={submitting}>
-            Request Facility Account
+            Create Account
           </Button>
           <span className="form-hint" style={{ textAlign: 'center' }}>
             New accounts require administrator activation before signing in.
