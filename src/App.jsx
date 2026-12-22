@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage.jsx';
 import { RegisterPage } from './pages/RegisterPage.jsx';
 import { ChangePasswordPage } from './pages/ChangePasswordPage.jsx';
 import { AdminFacilitiesPage } from './pages/AdminFacilitiesPage.jsx';
+import { AdminUsersPage } from './pages/AdminUsersPage.jsx';
 
 function MilestonePlaceholder({ title, subtitle }) {
   return (
@@ -79,15 +80,7 @@ export default function App() {
 
       <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin']} />}>
         <Route element={<AppShell />}>
-          <Route
-            path="/admin"
-            element={
-              <MilestonePlaceholder
-                title="Admin Account Management"
-                subtitle="Account whitelisting, deactivation, temporary password resets, and staff creation will be built in Feature 8."
-              />
-            }
-          />
+          <Route path="/admin" element={<AdminUsersPage />} />
         </Route>
       </Route>
 

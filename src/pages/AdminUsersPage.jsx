@@ -1,0 +1,929 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  RefreshCw,
+  Search,
+  UserCheck,
+  UserPlus,
+  UserX,
+} from 'lucide-react';
+import { api } from '../api/client.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { Alert } from '../components/ui/Alert.jsx';
+import { Button } from '../components/ui/Button.jsx';
+import { EmptyState } from '../components/ui/EmptyState.jsx';
+import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.jsx';
+import { Modal } from '../components/ui/Modal.jsx';
+import './AdminUsersPage.css';
+
+const ROLE_LABELS = {
+  super_admin: 'Super Admin',
+  admin: 'Admin',
+  support: 'Support Staff',
+  facility: 'Facility',
+};
+
+const ROLE_OPTIONS = [
+  { value: 'all', label: 'All Roles' },
+  { value: 'facility', label: 'Facility' },
+  { value: 'support', label: 'Support Staff' },
+  { value: 'admin', label: 'Admin' },
+  { value: 'super_admin', label: 'Super Admin' },
+];
+
+const INITIAL_CREATE_FORM = {
+  first_name: '',
+  last_name: '',
+  middle_name: '',
+  username: '',
+  role: 'support',
+  password: '',
+};
+
+function formatDate(isoString) {
+  if (!isoString) return '—';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function getDisplayName(account) {
+  if (account?.full_name) return account.full_name;
+  return [account?.first_name, account?.middle_name, account?.last_name]
+    .filter(Boolean)
+    .join(' ') || account?.username || 'Unnamed User';
+}
+
+export function AdminUsersPage() {
+  const { user: currentUser } = useAuth();
+
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [feedback, setFeedback] = useState(null); // { variant, title, message }
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'inactive' | 'active'
+
+  // Create Staff modal state
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState(INITIAL_CREATE_FORM);
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
+  const [createFieldErrors, setCreateFieldErrors] = useState({});
+  const [createError, setCreateError] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  // Status toggle confirmation modal state
+  const [statusTarget, setStatusTarget] = useState(null);
+  const [statusError, setStatusError] = useState('');
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  // Reset password modal state (2-step: confirm -> one-time temp password reveal)
+  const [resetTarget, setResetTarget] = useState(null);
+  const [resetError, setResetError] = useState('');
+  const [resetting, setResetting] = useState(false);
+  const [tempPassword, setTempPassword] = useState('');
+  const [copiedTemp, setCopiedTemp] = useState(false);
+
+  const fetchUsers = useCallback(async (signal) => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const data = await api.get('/api/v1/admin/users', { signal });
+      const list = Array.isArray(data) ? data : data?.items || [];
+      setUsers(list);
+    } catch (err) {
+      if (err.name !== 'AbortError') {
+        setLoadError(err.message || 'Failed to load user accounts.');
+      }
+    } finally {
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchUsers(controller.signal);
+    return () => controller.abort();
+  }, [fetchUsers]);
+
+  const filteredUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return users.filter((account) => {
+      if (roleFilter !== 'all' && account.role !== roleFilter) return false;
+      if (statusFilter === 'active' && !account.is_active) return false;
+      if (statusFilter === 'inactive' && account.is_active) return false;
+      if (q) {
+        const displayName = getDisplayName(account).toLowerCase();
+        const uname = (account.username || '').toLowerCase();
+        const facilityName = (account.facility_name || '').toLowerCase();
+        if (!displayName.includes(q) && !uname.includes(q) && !facilityName.includes(q)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [users, searchQuery, roleFilter, statusFilter]);
+
+  const activeCount = useMemo(() => users.filter((u) => u.is_active).length, [users]);
+  const inactiveCount = users.length - activeCount;
+
+  function canToggleStatus(account) {
+    if (!currentUser) return false;
+    if (account.id === currentUser.id) return false;
+    if (account.role === 'super_admin' && currentUser.role !== 'super_admin') return false;
+    return true;
+  }
+
+  function canResetPassword(account) {
+    if (!currentUser) return false;
+    if (account.id === currentUser.id) return false;
+    if (account.role === 'super_admin' && currentUser.role !== 'super_admin') return false;
+    return true;
+  }
+
+  function getDisabledReason(account, actionLabel) {
+    if (account.id === currentUser?.id) {
+      return `You cannot ${actionLabel} your own account here.`;
+    }
+    if (account.role === 'super_admin' && currentUser?.role !== 'super_admin') {
+      return 'Only a Super Admin can modify another Super Admin account.';
+    }
+    return undefined;
+  }
+
+  // Create Staff handlers
+  function openCreateModal() {
+    setCreateForm(INITIAL_CREATE_FORM);
+    setShowCreatePassword(false);
+    setCreateFieldErrors({});
+    setCreateError('');
+    setCreateOpen(true);
+  }
+
+  function closeCreateModal() {
+    if (creating) return;
+    setCreateOpen(false);
+    setCreateForm(INITIAL_CREATE_FORM);
+    setShowCreatePassword(false);
+    setCreateFieldErrors({});
+    setCreateError('');
+  }
+
+  function validateCreateForm() {
+    const errors = {};
+    const trimmedUsername = createForm.username.trim();
+
+    if (!createForm.first_name.trim()) {
+      errors.first_name = 'First name is required.';
+    }
+    if (!createForm.last_name.trim()) {
+      errors.last_name = 'Last name is required.';
+    }
+    if (!trimmedUsername) {
+      errors.username = 'Username is required.';
+    } else if (trimmedUsername.length < 3 || trimmedUsername.length > 100) {
+      errors.username = 'Username must be between 3 and 100 characters.';
+    } else if (/\s/.test(trimmedUsername)) {
+      errors.username = 'Username cannot contain spaces.';
+    }
+    if (!createForm.password) {
+      errors.password = 'Initial password is required.';
+    } else if (createForm.password.length < 8 || createForm.password.length > 128) {
+      errors.password = 'Password must be between 8 and 128 characters.';
+    }
+    if (!['support', 'admin'].includes(createForm.role)) {
+      errors.role = 'Please select a valid staff role.';
+    }
+    return errors;
+  }
+
+  async function handleCreateStaff(event) {
+    event.preventDefault();
+    setCreateError('');
+
+    const errors = validateCreateForm();
+    setCreateFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    setCreating(true);
+    try {
+      const payload = {
+        first_name: createForm.first_name.trim(),
+        last_name: createForm.last_name.trim(),
+        middle_name: createForm.middle_name.trim() || null,
+        username: createForm.username.trim().toLowerCase(),
+        role: createForm.role,
+        password: createForm.password,
+      };
+
+      const created = await api.post('/api/v1/admin/users', payload);
+      setUsers((prev) => [created, ...prev]);
+      setCreateForm(INITIAL_CREATE_FORM);
+      setShowCreatePassword(false);
+      setCreateOpen(false);
+      setFeedback({
+        variant: 'success',
+        title: 'Staff account created',
+        message: `${getDisplayName(created)} (@${created.username}) is active and ready to sign in.`,
+      });
+    } catch (err) {
+      setCreateError(err.message || 'Could not create staff account.');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  // Status Toggle handlers
+  function openStatusModal(account) {
+    setStatusTarget(account);
+    setStatusError('');
+  }
+
+  function closeStatusModal() {
+    if (updatingStatus) return;
+    setStatusTarget(null);
+    setStatusError('');
+  }
+
+  async function handleConfirmStatusChange() {
+    if (!statusTarget) return;
+    const nextActive = !statusTarget.is_active;
+    setUpdatingStatus(true);
+    setStatusError('');
+
+    try {
+      const updated = await api.patch(`/api/v1/admin/users/${statusTarget.id}/status`, {
+        is_active: nextActive,
+      });
+      setUsers((prev) =>
+        prev.map((item) =>
+          item.id === statusTarget.id ? { ...item, ...updated, is_active: nextActive } : item
+        )
+      );
+      const displayName = getDisplayName(statusTarget);
+      setStatusTarget(null);
+      setFeedback({
+        variant: 'success',
+        title: nextActive ? 'Account activated' : 'Account deactivated',
+        message: nextActive
+          ? `${displayName} has been whitelisted and can now sign in.`
+          : `${displayName} has been deactivated and blocked from accessing the system.`,
+      });
+    } catch (err) {
+      setStatusError(err.message || 'Could not update account status.');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  }
+
+  // Reset Password handlers
+  function openResetModal(account) {
+    setResetTarget(account);
+    setResetError('');
+    setTempPassword('');
+    setCopiedTemp(false);
+  }
+
+  function closeResetModal() {
+    if (resetting) return;
+    setResetTarget(null);
+    setResetError('');
+    setTempPassword('');
+    setCopiedTemp(false);
+  }
+
+  async function handleConfirmResetPassword() {
+    if (!resetTarget) return;
+    setResetting(true);
+    setResetError('');
+
+    try {
+      const data = await api.post(`/api/v1/admin/users/${resetTarget.id}/reset-password`);
+      const generated = data?.temporary_password || data?.temp_password || '';
+      if (!generated) {
+        throw new Error('Password was reset, but no temporary password was returned by the server.');
+      }
+      setTempPassword(generated);
+      setUsers((prev) =>
+        prev.map((item) =>
+          item.id === resetTarget.id ? { ...item, must_change_password: true } : item
+        )
+      );
+    } catch (err) {
+      setResetError(err.message || 'Could not reset password.');
+    } finally {
+      setResetting(false);
+    }
+  }
+
+  async function handleCopyTempPassword() {
+    if (!tempPassword) return;
+    try {
+      await navigator.clipboard.writeText(tempPassword);
+      setCopiedTemp(true);
+      setTimeout(() => setCopiedTemp(false), 2000);
+    } catch {
+      setCopiedTemp(false);
+    }
+  }
+
+  function clearFilters() {
+    setSearchQuery('');
+    setRoleFilter('all');
+    setStatusFilter('all');
+  }
+
+  return (
+    <div className="admin-users-page">
+      <div className="admin-users-page__header">
+        <div className="admin-users-page__title-group">
+          <div className="admin-users-page__title-row">
+            <h2 className="admin-users-page__heading">User Accounts</h2>
+            <span className="admin-users-page__count mono">
+              {inactiveCount} inactive · {activeCount} active / {users.length} total
+            </span>
+          </div>
+          <p className="admin-users-page__subtext">
+            Whitelist facility signups, manage staff accounts, and issue one-time password resets.
+          </p>
+        </div>
+
+        <div className="admin-users-page__header-actions">
+          <Button
+            variant="secondary"
+            onClick={() => fetchUsers()}
+            disabled={loading}
+            aria-label="Refresh user list"
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+            <span>Refresh</span>
+          </Button>
+          <Button variant="primary" onClick={openCreateModal}>
+            <UserPlus size={16} aria-hidden="true" />
+            <span>Add Staff Account</span>
+          </Button>
+        </div>
+      </div>
+
+      {feedback && (
+        <Alert
+          variant={feedback.variant}
+          title={feedback.title}
+          onDismiss={() => setFeedback(null)}
+        >
+          {feedback.message}
+        </Alert>
+      )}
+
+      {loadError && (
+        <Alert variant="error" title="Could not load user accounts">
+          <div className="admin-users-error-row">
+            <span>{loadError}</span>
+            <Button variant="secondary" size="sm" onClick={() => fetchUsers()}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
+      )}
+
+      <div className="admin-users-toolbar">
+        <div className="admin-users-search">
+          <Search size={16} className="admin-users-search__icon" aria-hidden="true" />
+          <input
+            type="search"
+            className="form-input admin-users-search__input"
+            placeholder="Search by name or @username..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search user accounts"
+          />
+        </div>
+
+        <div className="admin-users-filters">
+          <select
+            className="form-select admin-users-role-select"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            aria-label="Filter by role"
+          >
+            {ROLE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+
+          <div className="admin-users-status-group" role="group" aria-label="Filter by status">
+            {[
+              { value: 'all', label: 'All' },
+              { value: 'inactive', label: 'Inactive' },
+              { value: 'active', label: 'Active' },
+            ].map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={`admin-users-filter-btn ${
+                  statusFilter === option.value ? 'admin-users-filter-btn--active' : ''
+                }`}
+                onClick={() => setStatusFilter(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="admin-users-surface admin-users-surface--padded">
+          <LoadingSkeleton rows={6} height={24} />
+        </div>
+      ) : filteredUsers.length === 0 ? (
+        <EmptyState
+          title={users.length === 0 ? 'No user accounts found' : 'No matching accounts'}
+          description={
+            users.length === 0
+              ? 'User accounts will appear here once facility staff register or you add support staff.'
+              : 'Try adjusting your search query, role filter, or account status filter.'
+          }
+          action={
+            users.length === 0 ? (
+              <Button variant="primary" onClick={openCreateModal}>
+                Add Staff Account
+              </Button>
+            ) : (
+              <Button variant="secondary" onClick={clearFilters}>
+                Clear Filters
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <>
+          {/* Desktop Table */}
+          <div className="admin-users-surface admin-users-table-wrap">
+            <table className="admin-users-table">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Created</th>
+                  <th className="admin-users-table__actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredUsers.map((account) => {
+                  const displayName = getDisplayName(account);
+                  const statusAllowed = canToggleStatus(account);
+                  const resetAllowed = canResetPassword(account);
+                  const isSelf = account.id === currentUser?.id;
+
+                  return (
+                    <tr key={account.id}>
+                      <td>
+                        <div className="user-identity-cell">
+                          <div className="user-identity-cell__top">
+                            <span className="user-identity-cell__name">{displayName}</span>
+                            {isSelf && <span className="user-meta-tag">You</span>}
+                            {account.must_change_password && (
+                              <span className="user-meta-tag user-meta-tag--warning">
+                                Reset Required
+                              </span>
+                            )}
+                          </div>
+                          <span className="user-identity-cell__username mono">
+                            @{account.username}
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <span className={`role-pill role-pill--${account.role}`}>
+                          {ROLE_LABELS[account.role] || account.role}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          className={`account-status-pill ${
+                            account.is_active
+                              ? 'account-status-pill--active'
+                              : 'account-status-pill--inactive'
+                          }`}
+                        >
+                          <span className="account-status-pill__dot" aria-hidden="true" />
+                          {account.is_active ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td className="mono user-date-cell">{formatDate(account.created_at)}</td>
+                      <td className="admin-users-table__actions-col">
+                        <div className="user-row-actions">
+                          <Button
+                            variant={account.is_active ? 'ghost' : 'primary'}
+                            size="sm"
+                            className={account.is_active ? 'user-deactivate-btn' : ''}
+                            onClick={() => openStatusModal(account)}
+                            disabled={!statusAllowed}
+                            title={getDisabledReason(
+                              account,
+                              account.is_active ? 'deactivate' : 'activate'
+                            )}
+                          >
+                            {account.is_active ? (
+                              <>
+                                <UserX size={13} aria-hidden="true" />
+                                <span>Deactivate</span>
+                              </>
+                            ) : (
+                              <>
+                                <UserCheck size={13} aria-hidden="true" />
+                                <span>Activate</span>
+                              </>
+                            )}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => openResetModal(account)}
+                            disabled={!resetAllowed}
+                            title={getDisabledReason(account, 'reset the password for')}
+                          >
+                            <KeyRound size={13} aria-hidden="true" />
+                            <span>Reset Password</span>
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile Card Stack */}
+          <div className="admin-users-card-list">
+            {filteredUsers.map((account) => {
+              const displayName = getDisplayName(account);
+              const statusAllowed = canToggleStatus(account);
+              const resetAllowed = canResetPassword(account);
+              const isSelf = account.id === currentUser?.id;
+
+              return (
+                <article key={account.id} className="user-card">
+                  <div className="user-card__top">
+                    <div className="user-identity-cell">
+                      <div className="user-identity-cell__top">
+                        <span className="user-card__name">{displayName}</span>
+                        {isSelf && <span className="user-meta-tag">You</span>}
+                      </div>
+                      <span className="user-identity-cell__username mono">@{account.username}</span>
+                    </div>
+                    <span
+                      className={`account-status-pill ${
+                        account.is_active
+                          ? 'account-status-pill--active'
+                          : 'account-status-pill--inactive'
+                      }`}
+                    >
+                      <span className="account-status-pill__dot" aria-hidden="true" />
+                      {account.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+
+                  <div className="user-card__badges">
+                    <span className={`role-pill role-pill--${account.role}`}>
+                      {ROLE_LABELS[account.role] || account.role}
+                    </span>
+                    {account.must_change_password && (
+                      <span className="user-meta-tag user-meta-tag--warning">Reset Required</span>
+                    )}
+                    <span className="user-card__date mono">
+                      Added {formatDate(account.created_at)}
+                    </span>
+                  </div>
+
+                  <div className="user-card__actions">
+                    <Button
+                      variant={account.is_active ? 'ghost' : 'primary'}
+                      size="sm"
+                      className={account.is_active ? 'user-deactivate-btn' : ''}
+                      onClick={() => openStatusModal(account)}
+                      disabled={!statusAllowed}
+                      title={getDisabledReason(
+                        account,
+                        account.is_active ? 'deactivate' : 'activate'
+                      )}
+                    >
+                      {account.is_active ? (
+                        <>
+                          <UserX size={13} aria-hidden="true" />
+                          <span>Deactivate</span>
+                        </>
+                      ) : (
+                        <>
+                          <UserCheck size={13} aria-hidden="true" />
+                          <span>Activate</span>
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => openResetModal(account)}
+                      disabled={!resetAllowed}
+                      title={getDisabledReason(account, 'reset the password for')}
+                    >
+                      <KeyRound size={13} aria-hidden="true" />
+                      <span>Reset Password</span>
+                    </Button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* Create Staff Account Modal */}
+      <Modal
+        isOpen={createOpen}
+        title="Add Staff Account"
+        onClose={closeCreateModal}
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeCreateModal} disabled={creating}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="create-staff-form"
+              variant="primary"
+              loading={creating}
+            >
+              Create Account
+            </Button>
+          </>
+        }
+      >
+        {createError && (
+          <Alert variant="error" title="Could not create account" onDismiss={() => setCreateError('')}>
+            {createError}
+          </Alert>
+        )}
+
+        <form id="create-staff-form" className="form-stack" onSubmit={handleCreateStaff} noValidate>
+          <div className="form-row-2">
+            <div className="form-field">
+              <label htmlFor="staff-first-name" className="form-label">
+                First Name <span className="form-label__required">*</span>
+              </label>
+              <input
+                id="staff-first-name"
+                type="text"
+                maxLength={100}
+                className={`form-input ${createFieldErrors.first_name ? 'form-input--error' : ''}`}
+                placeholder="e.g., Juan"
+                value={createForm.first_name}
+                onChange={(e) => setCreateForm((prev) => ({ ...prev, first_name: e.target.value }))}
+                disabled={creating}
+                autoFocus
+              />
+              {createFieldErrors.first_name && (
+                <span className="form-error">{createFieldErrors.first_name}</span>
+              )}
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="staff-last-name" className="form-label">
+                Last Name <span className="form-label__required">*</span>
+              </label>
+              <input
+                id="staff-last-name"
+                type="text"
+                maxLength={100}
+                className={`form-input ${createFieldErrors.last_name ? 'form-input--error' : ''}`}
+                placeholder="e.g., Dela Cruz"
+                value={createForm.last_name}
+                onChange={(e) => setCreateForm((prev) => ({ ...prev, last_name: e.target.value }))}
+                disabled={creating}
+              />
+              {createFieldErrors.last_name && (
+                <span className="form-error">{createFieldErrors.last_name}</span>
+              )}
+            </div>
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="staff-middle-name" className="form-label">
+              Middle Name <span className="form-hint">(Optional)</span>
+            </label>
+            <input
+              id="staff-middle-name"
+              type="text"
+              maxLength={100}
+              className="form-input"
+              placeholder="Optional"
+              value={createForm.middle_name}
+              onChange={(e) => setCreateForm((prev) => ({ ...prev, middle_name: e.target.value }))}
+              disabled={creating}
+            />
+          </div>
+
+          <div className="form-row-2">
+            <div className="form-field">
+              <label htmlFor="staff-username" className="form-label">
+                Username <span className="form-label__required">*</span>
+              </label>
+              <input
+                id="staff-username"
+                type="text"
+                maxLength={100}
+                autoComplete="off"
+                className={`form-input ${createFieldErrors.username ? 'form-input--error' : ''}`}
+                placeholder="e.g., juan.support"
+                value={createForm.username}
+                onChange={(e) => setCreateForm((prev) => ({ ...prev, username: e.target.value }))}
+                disabled={creating}
+              />
+              {createFieldErrors.username && (
+                <span className="form-error">{createFieldErrors.username}</span>
+              )}
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="staff-role" className="form-label">
+                Role <span className="form-label__required">*</span>
+              </label>
+              <select
+                id="staff-role"
+                className={`form-select ${createFieldErrors.role ? 'form-select--error' : ''}`}
+                value={createForm.role}
+                onChange={(e) => setCreateForm((prev) => ({ ...prev, role: e.target.value }))}
+                disabled={creating}
+              >
+                <option value="support">Support Staff</option>
+                <option value="admin">Admin</option>
+              </select>
+              {createFieldErrors.role && (
+                <span className="form-error">{createFieldErrors.role}</span>
+              )}
+            </div>
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="staff-password" className="form-label">
+              Initial Password <span className="form-label__required">*</span>
+            </label>
+            <div className="form-input-group">
+              <input
+                id="staff-password"
+                type={showCreatePassword ? 'text' : 'password'}
+                maxLength={128}
+                autoComplete="new-password"
+                className={`form-input ${createFieldErrors.password ? 'form-input--error' : ''}`}
+                placeholder="At least 8 characters"
+                value={createForm.password}
+                onChange={(e) => setCreateForm((prev) => ({ ...prev, password: e.target.value }))}
+                disabled={creating}
+              />
+              <button
+                type="button"
+                className="form-input-toggle"
+                onClick={() => setShowCreatePassword((prev) => !prev)}
+                aria-label={showCreatePassword ? 'Hide password' : 'Show password'}
+                tabIndex={-1}
+              >
+                {showCreatePassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            {createFieldErrors.password && (
+              <span className="form-error">{createFieldErrors.password}</span>
+            )}
+            <span className="form-hint">
+              Staff accounts are created active by default. Share credentials over a secure channel.
+            </span>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Confirm Activate / Deactivate Modal */}
+      <Modal
+        isOpen={Boolean(statusTarget)}
+        title={statusTarget?.is_active ? 'Deactivate Account' : 'Activate Account'}
+        onClose={closeStatusModal}
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeStatusModal} disabled={updatingStatus}>
+              Cancel
+            </Button>
+            <Button
+              variant={statusTarget?.is_active ? 'danger' : 'primary'}
+              onClick={handleConfirmStatusChange}
+              loading={updatingStatus}
+            >
+              {statusTarget?.is_active ? 'Deactivate Account' : 'Activate Account'}
+            </Button>
+          </>
+        }
+      >
+        {statusError && (
+          <Alert variant="error" title="Update failed" onDismiss={() => setStatusError('')}>
+            {statusError}
+          </Alert>
+        )}
+
+        <p className="admin-modal-copy">
+          {statusTarget?.is_active ? (
+            <>
+              Are you sure you want to deactivate{' '}
+              <strong>{getDisplayName(statusTarget)}</strong> (
+              <span className="mono">@{statusTarget?.username}</span>)? They will immediately lose
+              access to the system until reactivated.
+            </>
+          ) : (
+            <>
+              Whitelist and activate <strong>{getDisplayName(statusTarget)}</strong> (
+              <span className="mono">@{statusTarget?.username}</span>)? They will be able to sign
+              in immediately.
+            </>
+          )}
+        </p>
+      </Modal>
+
+      {/* Reset Password Modal (2-Step) */}
+      <Modal
+        isOpen={Boolean(resetTarget)}
+        title={tempPassword ? 'Temporary Password Generated' : 'Reset User Password'}
+        onClose={closeResetModal}
+        footer={
+          tempPassword ? (
+            <Button variant="primary" onClick={closeResetModal}>
+              Done
+            </Button>
+          ) : (
+            <>
+              <Button variant="ghost" onClick={closeResetModal} disabled={resetting}>
+                Cancel
+              </Button>
+              <Button variant="danger" onClick={handleConfirmResetPassword} loading={resetting}>
+                Generate Temporary Password
+              </Button>
+            </>
+          )
+        }
+      >
+        {resetError && (
+          <Alert variant="error" title="Reset failed" onDismiss={() => setResetError('')}>
+            {resetError}
+          </Alert>
+        )}
+
+        {tempPassword ? (
+          <div className="temp-password-box">
+            <Alert variant="warning" title="Shown once only">
+              Copy and share this temporary password securely with{' '}
+              <strong>{getDisplayName(resetTarget)}</strong>. It will not be shown again once you
+              close this dialog, and they will be required to set a new password on their next
+              sign-in.
+            </Alert>
+
+            <div className="temp-password-display">
+              <code className="temp-password-display__value mono">{tempPassword}</code>
+              <Button variant="secondary" size="sm" onClick={handleCopyTempPassword}>
+                {copiedTemp ? (
+                  <>
+                    <Check size={14} aria-hidden="true" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={14} aria-hidden="true" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className="admin-modal-copy">
+            Generate a one-time temporary password for{' '}
+            <strong>{getDisplayName(resetTarget)}</strong> (
+            <span className="mono">@{resetTarget?.username}</span>)? Their current password will be
+            replaced immediately, and they will be prompted to set a new password upon signing in.
+          </p>
+        )}
+      </Modal>
+    </div>
+  );
+}
