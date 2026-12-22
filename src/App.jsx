@@ -49,7 +49,7 @@ export default function App() {
 
       {/* Protected Application Routes */}
       <Route
-        element={<ProtectedRoute allowedRoles={['facility', 'support', 'admin', 'super_admin']} />}
+        element={<ProtectedRoute allowedRoles={['focal_person', 'trainer', 'support', 'admin']} />}
       >
         <Route element={<AppShell />}>
           <Route

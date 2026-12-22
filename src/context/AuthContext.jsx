@@ -9,7 +9,7 @@ import {
 const AuthContext = createContext(null);
 
 export function getDefaultRouteForRole(role) {
-  if (role === 'facility') {
+  if (role === 'focal_person' || role === 'trainer') {
     return '/submit';
   }
   // super_admin, admin, support

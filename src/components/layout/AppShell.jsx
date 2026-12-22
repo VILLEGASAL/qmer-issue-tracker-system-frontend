@@ -24,7 +24,7 @@ const NAV_ITEMS = [
     to: '/submit',
     label: 'Submit Issue',
     icon: FilePlus2,
-    roles: ['facility', 'support', 'admin', 'super_admin'],
+    roles: ['focal_person', 'trainer', 'support', 'admin'],
   },
   {
     to: '/admin',
@@ -52,7 +52,8 @@ const ROLE_LABELS = {
   super_admin: 'Super Admin',
   admin: 'Admin',
   support: 'Support Staff',
-  facility: 'Facility',
+  trainer: 'Trainer',
+  focal_person: 'Focal Person',
 };
 
 export function AppShell() {

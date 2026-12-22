@@ -24,12 +24,14 @@ const ROLE_LABELS = {
   super_admin: 'Super Admin',
   admin: 'Admin',
   support: 'Support Staff',
-  facility: 'Facility',
+  trainer: 'Trainer',
+  focal_person: 'Focal Person',
 };
 
 const ROLE_OPTIONS = [
   { value: 'all', label: 'All Roles' },
-  { value: 'facility', label: 'Facility' },
+  { value: 'focal_person', label: 'Focal Person' },
+  { value: 'trainer', label: 'Trainer' },
   { value: 'support', label: 'Support Staff' },
   { value: 'admin', label: 'Admin' },
   { value: 'super_admin', label: 'Super Admin' },
@@ -203,7 +205,7 @@ export function AdminUsersPage() {
     } else if (createForm.password.length < 8 || createForm.password.length > 128) {
       errors.password = 'Password must be between 8 and 128 characters.';
     }
-    if (!['support', 'admin'].includes(createForm.role)) {
+    if (!['support', 'trainer', 'admin'].includes(createForm.role)) {
       errors.role = 'Please select a valid staff role.';
     }
     return errors;
@@ -773,6 +775,7 @@ export function AdminUsersPage() {
                 disabled={creating}
               >
                 <option value="support">Support Staff</option>
+                <option value="trainer">Trainer</option>
                 <option value="admin">Admin</option>
               </select>
               {createFieldErrors.role && (
