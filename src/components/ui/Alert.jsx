@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import './Alert.css';
 
@@ -6,9 +7,27 @@ export function Alert({
   title,
   children,
   onDismiss,
+  autoDismissMs = 5000,
   className = '',
 }) {
   const role = variant === 'error' || variant === 'warning' ? 'alert' : 'status';
+  const onDismissRef = useRef(onDismiss);
+
+  useEffect(() => {
+    onDismissRef.current = onDismiss;
+  }, [onDismiss]);
+
+  useEffect(() => {
+    if (!onDismiss || !autoDismissMs || autoDismissMs <= 0) {
+      return undefined;
+    }
+
+    const timerId = window.setTimeout(() => {
+      onDismissRef.current?.();
+    }, autoDismissMs);
+
+    return () => window.clearTimeout(timerId);
+  }, [Boolean(onDismiss), autoDismissMs, variant, title, children]);
 
   return (
     <div role={role} className={`ui-alert ui-alert--${variant} ${className}`.trim()}>
