@@ -1,0 +1,56 @@
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-default);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.status-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+  flex-shrink: 0;
+}
+
+.status-badge--pending {
+  background-color: var(--status-pending-bg);
+  border-color: var(--status-pending-border);
+  color: var(--status-pending-text);
+}
+
+.status-badge--acknowledged {
+  background-color: var(--status-acknowledged-bg);
+  border-color: var(--status-acknowledged-border);
+  color: var(--status-acknowledged-text);
+}
+
+.status-badge--working {
+  background-color: var(--status-working-bg);
+  border-color: var(--status-working-border);
+  color: var(--status-working-text);
+}
+
+.status-badge--forwarded {
+  background-color: var(--status-forwarded-bg);
+  border-color: var(--status-forwarded-border);
+  color: var(--status-forwarded-text);
+}
+
+.status-badge--done {
+  background-color: var(--status-done-bg);
+  border-color: var(--status-done-border);
+  color: var(--status-done-text);
+}
+
+.status-badge--default {
+  background-color: var(--color-bg-subtle);
+  border-color: var(--color-border-default);
+  color: var(--color-text-secondary);
+}

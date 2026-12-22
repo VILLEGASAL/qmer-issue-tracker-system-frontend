@@ -1,0 +1,28 @@
+.ui-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--space-10) var(--space-6);
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+}
+
+.ui-empty__title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-navy-primary);
+}
+
+.ui-empty__description {
+  margin-top: var(--space-2);
+  max-width: 420px;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.ui-empty__action {
+  margin-top: var(--space-4);
+}
