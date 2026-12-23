@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.jsx';
+import { NotificationBell } from './NotificationBell.jsx';
 import './AppShell.css';
 
 const NAV_ITEMS = [
@@ -185,6 +186,7 @@ export function AppShell() {
           </div>
 
           <div className="app-shell__topbar-right">
+            <NotificationBell />
             <div className="app-shell__user-summary">
               <span className="app-shell__user-name">
                 {user?.full_name || user?.username || 'Signed In'}

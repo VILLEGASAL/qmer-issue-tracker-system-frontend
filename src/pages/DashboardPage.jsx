@@ -4,7 +4,6 @@ import { RefreshCw, Search, Volume2, VolumeX } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLiveStream } from '../context/LiveStreamContext.jsx';
-import { RealtimeAlertBanner } from '../components/dashboard/RealtimeAlertBanner.jsx';
 import { OnlineStaffBar } from '../components/live/OnlineStaffBar.jsx';
 import { IssueCard } from '../components/issues/IssueCard.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
@@ -12,6 +11,12 @@ import { Button } from '../components/ui/Button.jsx';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.jsx';
+import {
+  isAudioUnlocked,
+  playAlertChime,
+  subscribeAudioUnlock,
+  unlockAudioContext,
+} from '../utils/notificationSound.js';
 import './DashboardPage.css';
 
 const SOUND_STORAGE_KEY = 'qmer_dashboard_sound_enabled';
@@ -31,59 +36,6 @@ const STATUS_LABELS = {
   forwarded_to_programmers: 'Forwarded to Programmers',
   done: 'Done (Resolved)',
 };
-
-let sharedAudioCtx = null;
-
-function getAudioContext() {
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return null;
-  if (!sharedAudioCtx) {
-    sharedAudioCtx = new AudioCtx();
-  }
-  return sharedAudioCtx;
-}
-
-async function unlockAudioContext() {
-  try {
-    const ctx = getAudioContext();
-    if (ctx && ctx.state === 'suspended') {
-      await ctx.resume();
-    }
-  } catch {
-    // Ignore unlock failures before gesture
-  }
-}
-
-async function playAlertChime() {
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    if (ctx.state === 'suspended') {
-      await ctx.resume();
-    }
-    if (ctx.state !== 'running') return;
-
-    const now = ctx.currentTime;
-    const notes = [880, 1174.66, 1318.51];
-
-    notes.forEach((freq, idx) => {
-      const start = now + idx * 0.13;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.32, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.3);
-    });
-  } catch {
-    // Ignore autoplay restrictions before user interaction
-  }
-}
 
 function computeStatsFromList(issueList) {
   const counts = {
@@ -127,8 +79,7 @@ export function DashboardPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Real-time alert banner + sound preference
-  const [alertIssue, setAlertIssue] = useState(null);
+  // Sound preference
   const [soundEnabled, setSoundEnabled] = useState(() => {
     try {
       return localStorage.getItem(SOUND_STORAGE_KEY) !== 'false';
@@ -136,6 +87,7 @@ export function DashboardPage() {
       return true;
     }
   });
+  const [audioUnlocked, setAudioUnlocked] = useState(() => isAudioUnlocked());
   const soundEnabledRef = useRef(soundEnabled);
 
   // Pending action confirmations
@@ -152,17 +104,12 @@ export function DashboardPage() {
     }
   }, [soundEnabled]);
 
-  // Unlock browser Web Audio on the first user gesture so live WebSocket chimes can play
+  // Sync browser audio unlock status
   useEffect(() => {
-    const handleUnlock = () => {
-      unlockAudioContext();
-    };
-    window.addEventListener('pointerdown', handleUnlock, { passive: true });
-    window.addEventListener('keydown', handleUnlock, { passive: true });
-    return () => {
-      window.removeEventListener('pointerdown', handleUnlock);
-      window.removeEventListener('keydown', handleUnlock);
-    };
+    setAudioUnlocked(isAudioUnlocked());
+    return subscribeAudioUnlock((unlocked) => {
+      setAudioUnlocked(unlocked);
+    });
   }, []);
 
   const fetchDashboardData = useCallback(async (signal) => {
@@ -209,7 +156,6 @@ export function DashboardPage() {
       });
 
       if (payload.event === 'issue_created') {
-        setAlertIssue(incoming);
         if (soundEnabledRef.current) {
           playAlertChime();
         }
@@ -347,14 +293,6 @@ export function DashboardPage() {
 
   return (
     <div className="dashboard-page">
-      {alertIssue && (
-        <RealtimeAlertBanner
-          issue={alertIssue}
-          isAssignedToMe={String(alertIssue.assigned_to_id) === String(user?.id)}
-          onDismiss={() => setAlertIssue(null)}
-        />
-      )}
-
       {/* KPI Counter Strip */}
       <section className="dashboard-kpis" aria-label="Live issue counts">
         {KPI_CARDS.map((card) => {
@@ -475,18 +413,35 @@ export function DashboardPage() {
           </select>
 
           <Button
-            variant="secondary"
+            variant={soundEnabled && !audioUnlocked ? 'primary' : 'secondary'}
             size="sm"
-            onClick={() => {
+            onClick={async () => {
+              if (soundEnabled && !audioUnlocked) {
+                await unlockAudioContext();
+                await playAlertChime();
+                return;
+              }
               const nextEnabled = !soundEnabled;
               setSoundEnabled(nextEnabled);
               if (nextEnabled) {
-                playAlertChime();
+                await unlockAudioContext();
+                await playAlertChime();
               }
             }}
-            title={soundEnabled ? 'Mute incoming concern chime' : 'Enable and test incoming concern chime'}
+            title={
+              soundEnabled && !audioUnlocked
+                ? 'Click once to unlock browser audio after page refresh'
+                : soundEnabled
+                  ? 'Mute incoming concern chime'
+                  : 'Enable and test incoming concern chime'
+            }
           >
-            {soundEnabled ? (
+            {soundEnabled && !audioUnlocked ? (
+              <>
+                <Volume2 size={14} aria-hidden="true" />
+                <span>Enable Sound</span>
+              </>
+            ) : soundEnabled ? (
               <>
                 <Volume2 size={14} aria-hidden="true" />
                 <span>Chime On</span>

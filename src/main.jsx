@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import './styles/tokens.css';
 import './styles/global.css';
 import './styles/forms.css';
+import './utils/notificationSound.js';
 import { AuthProvider } from './context/AuthContext.jsx';
 import App from './App.jsx';
 
