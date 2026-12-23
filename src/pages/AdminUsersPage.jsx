@@ -308,9 +308,11 @@ export function AdminUsersPage() {
     setCreateError('');
     try {
       const payload = {
-        first_name: createForm.first_name.trim(),
-        last_name: createForm.last_name.trim(),
-        middle_name: createForm.middle_name.trim() || null,
+        first_name: createForm.first_name.trim().toUpperCase(),
+        last_name: createForm.last_name.trim().toUpperCase(),
+        middle_name: createForm.middle_name.trim()
+          ? createForm.middle_name.trim().toUpperCase()
+          : null,
         username: createForm.username.trim().toLowerCase(),
         role: createForm.role,
         password: createForm.password,
@@ -889,9 +891,11 @@ export function AdminUsersPage() {
                 type="text"
                 maxLength={100}
                 className={`form-input ${createFieldErrors.first_name ? 'form-input--error' : ''}`}
-                placeholder="e.g., Juan"
+                placeholder="e.g., JUAN"
                 value={createForm.first_name}
-                onChange={(e) => setCreateForm((prev) => ({ ...prev, first_name: e.target.value }))}
+                onChange={(e) =>
+                  setCreateForm((prev) => ({ ...prev, first_name: e.target.value.toUpperCase() }))
+                }
                 disabled={creating}
                 autoFocus
               />
@@ -909,9 +913,11 @@ export function AdminUsersPage() {
                 type="text"
                 maxLength={100}
                 className={`form-input ${createFieldErrors.last_name ? 'form-input--error' : ''}`}
-                placeholder="e.g., Dela Cruz"
+                placeholder="e.g., DELA CRUZ"
                 value={createForm.last_name}
-                onChange={(e) => setCreateForm((prev) => ({ ...prev, last_name: e.target.value }))}
+                onChange={(e) =>
+                  setCreateForm((prev) => ({ ...prev, last_name: e.target.value.toUpperCase() }))
+                }
                 disabled={creating}
               />
               {createFieldErrors.last_name && (
@@ -931,7 +937,9 @@ export function AdminUsersPage() {
               className="form-input"
               placeholder="Optional"
               value={createForm.middle_name}
-              onChange={(e) => setCreateForm((prev) => ({ ...prev, middle_name: e.target.value }))}
+              onChange={(e) =>
+                setCreateForm((prev) => ({ ...prev, middle_name: e.target.value.toUpperCase() }))
+              }
               disabled={creating}
             />
           </div>

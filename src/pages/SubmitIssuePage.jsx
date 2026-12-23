@@ -101,11 +101,11 @@ export function SubmitIssuePage() {
 
     try {
       const createdIssue = await api.post('/api/v1/issues', {
-        sender_name: senderName.trim(),
-        facility_name: facilityName.trim(),
+        sender_name: senderName.trim().toUpperCase(),
+        facility_name: facilityName.trim().toUpperCase(),
         assigned_to_id: assignedToId || null,
-        title: title.trim(),
-        description: description.trim(),
+        title: title.trim().toUpperCase(),
+        description: description.trim().toUpperCase(),
       });
 
       let attachmentWarning = '';
@@ -289,9 +289,9 @@ export function SubmitIssuePage() {
               type="text"
               maxLength={255}
               className={`form-input ${fieldErrors.title ? 'form-input--error' : ''}`}
-              placeholder="e.g., PhilHealth claim submission error on patient discharge"
+              placeholder="e.g., PHILHEALTH CLAIM SUBMISSION ERROR ON PATIENT DISCHARGE"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => setTitle(e.target.value.toUpperCase())}
               disabled={submitting}
             />
             {fieldErrors.title && <span className="form-error">{fieldErrors.title}</span>}
@@ -308,9 +308,9 @@ export function SubmitIssuePage() {
               className={`form-input submit-textarea ${
                 fieldErrors.description ? 'form-input--error' : ''
               }`}
-              placeholder="Include the EMR module, exact error message, and steps that triggered the issue..."
+              placeholder="INCLUDE THE EMR MODULE, EXACT ERROR MESSAGE, AND STEPS THAT TRIGGERED THE ISSUE..."
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => setDescription(e.target.value.toUpperCase())}
               disabled={submitting}
             />
             {fieldErrors.description && (

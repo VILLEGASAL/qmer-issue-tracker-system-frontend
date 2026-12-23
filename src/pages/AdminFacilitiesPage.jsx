@@ -177,7 +177,7 @@ export function AdminFacilitiesPage() {
   }
 
   async function handleConfirmSaveFacility() {
-    const trimmedName = facilityNameInput.trim();
+    const trimmedName = facilityNameInput.trim().toUpperCase();
     setSaving(true);
     setEditorError('');
     try {
@@ -540,9 +540,9 @@ export function AdminFacilitiesPage() {
               id="facility-name-input"
               type="text"
               className="form-input"
-              placeholder="e.g., RHU San Mateo or Provincial Hospital"
+              placeholder="e.g., RHU SAN MATEO OR PROVINCIAL HOSPITAL"
               value={facilityNameInput}
-              onChange={(e) => setFacilityNameInput(e.target.value)}
+              onChange={(e) => setFacilityNameInput(e.target.value.toUpperCase())}
               disabled={saving}
               autoFocus
             />

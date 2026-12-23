@@ -119,13 +119,12 @@ export function RegisterPage() {
     setSubmitError('');
     try {
       const payload = {
-        first_name: firstName,
-        last_name: lastName,
-        middle_name: middleName || null,
-        username,
+        first_name: firstName.trim().toUpperCase(),
+        last_name: lastName.trim().toUpperCase(),
+        middle_name: middleName.trim() ? middleName.trim().toUpperCase() : null,
+        username: username.trim().toLowerCase(),
         password,
         facility_id: selectedFacility,
-        facility_name: null,
       };
 
       const created = await register(payload);
@@ -216,9 +215,9 @@ export function RegisterPage() {
               maxLength={100}
               autoComplete="given-name"
               className={`form-input ${fieldErrors.firstName ? 'form-input--error' : ''}`}
-              placeholder="e.g., Maria"
+              placeholder="e.g., MARIA"
               value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
+              onChange={(e) => setFirstName(e.target.value.toUpperCase())}
               disabled={submitting}
             />
             {fieldErrors.firstName && <span className="form-error">{fieldErrors.firstName}</span>}
@@ -235,9 +234,9 @@ export function RegisterPage() {
               maxLength={100}
               autoComplete="family-name"
               className={`form-input ${fieldErrors.lastName ? 'form-input--error' : ''}`}
-              placeholder="e.g., Santos"
+              placeholder="e.g., SANTOS"
               value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
+              onChange={(e) => setLastName(e.target.value.toUpperCase())}
               disabled={submitting}
             />
             {fieldErrors.lastName && <span className="form-error">{fieldErrors.lastName}</span>}
@@ -257,7 +256,7 @@ export function RegisterPage() {
             className="form-input"
             placeholder="Optional"
             value={middleName}
-            onChange={(e) => setMiddleName(e.target.value)}
+            onChange={(e) => setMiddleName(e.target.value.toUpperCase())}
             disabled={submitting}
           />
         </div>
