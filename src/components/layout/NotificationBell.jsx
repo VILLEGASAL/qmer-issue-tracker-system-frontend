@@ -100,8 +100,8 @@ export function NotificationBell() {
       setLoading(true);
       setLoadError('');
       try {
-        const data = await api.get('/api/v1/issues?status=pending', { signal });
-        const list = Array.isArray(data) ? data : [];
+        const data = await api.get('/api/v1/issues?status=pending&page=1&page_size=50', { signal });
+        const list = Array.isArray(data) ? data : data?.items || [];
         setPendingIssues(list.filter((item) => isRelevantPending(item, user)));
       } catch (err) {
         if (err.name !== 'AbortError') {

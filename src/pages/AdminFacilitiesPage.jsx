@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Building2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { ApiError, api } from '../api/client.js';
 import { Alert } from '../components/ui/Alert.jsx';
@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.jsx';
 import { Modal } from '../components/ui/Modal.jsx';
+import { Pagination } from '../components/ui/Pagination.jsx';
 import './AdminFacilitiesPage.css';
 
 function formatDate(isoString) {
@@ -27,7 +28,15 @@ export function AdminFacilitiesPage() {
   const [feedback, setFeedback] = useState(null); // { variant, title, message }
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
+
+  // Server-side pagination state
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [counts, setCounts] = useState({ activeCount: 0, totalCount: 0 });
 
   // Add / Edit modal state
   const [editorOpen, setEditorOpen] = useState(false);
@@ -44,23 +53,75 @@ export function AdminFacilitiesPage() {
   const [deleteConflict, setDeleteConflict] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const fetchFacilities = useCallback(async (signal) => {
-    setLoading(true);
-    setLoadError('');
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const fetchCounts = useCallback(async (signal) => {
     try {
-      const data = await api.get('/api/v1/admin/facilities?include_inactive=true', { signal });
-      const list = Array.isArray(data) ? data : data?.items || [];
-      setFacilities(list);
-    } catch (err) {
-      if (err.name !== 'AbortError') {
-        setLoadError(err.message || 'Failed to load facilities.');
-      }
-    } finally {
+      const [allRes, activeRes] = await Promise.all([
+        api.get('/api/v1/admin/facilities?include_inactive=true&page=1&page_size=1', { signal }),
+        api.get('/api/v1/admin/facilities?include_inactive=true&is_active=true&page=1&page_size=1', {
+          signal,
+        }),
+      ]);
       if (!signal?.aborted) {
-        setLoading(false);
+        setCounts({
+          totalCount: allRes?.total ?? 0,
+          activeCount: activeRes?.total ?? 0,
+        });
       }
+    } catch {
+      // Non-blocking: main list fetch handles error reporting
     }
   }, []);
+
+  const fetchFacilities = useCallback(
+    async (signal) => {
+      setLoading(true);
+      setLoadError('');
+      try {
+        const params = new URLSearchParams({
+          include_inactive: 'true',
+          page: String(page),
+          page_size: String(pageSize),
+        });
+        if (statusFilter === 'active') {
+          params.set('is_active', 'true');
+        } else if (statusFilter === 'inactive') {
+          params.set('is_active', 'false');
+        }
+        if (debouncedSearch.trim()) {
+          params.set('search', debouncedSearch.trim());
+        }
+
+        const data = await api.get(`/api/v1/admin/facilities?${params.toString()}`, { signal });
+        const list = Array.isArray(data) ? data : data?.items || [];
+        const nextTotal = typeof data?.total === 'number' ? data.total : list.length;
+        const nextTotalPages = typeof data?.total_pages === 'number' ? data.total_pages : 1;
+
+        setFacilities(list);
+        setTotal(nextTotal);
+        setTotalPages(nextTotalPages);
+
+        if (page > nextTotalPages && nextTotalPages >= 1) {
+          setPage(nextTotalPages);
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setLoadError(err.message || 'Failed to load facilities.');
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [page, pageSize, statusFilter, debouncedSearch]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,15 +129,11 @@ export function AdminFacilitiesPage() {
     return () => controller.abort();
   }, [fetchFacilities]);
 
-  const filteredFacilities = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return facilities.filter((item) => {
-      if (statusFilter === 'active' && !item.is_active) return false;
-      if (statusFilter === 'inactive' && item.is_active) return false;
-      if (q && !item.facility_name.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [facilities, searchQuery, statusFilter]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchCounts(controller.signal);
+    return () => controller.abort();
+  }, [fetchCounts]);
 
   function openCreateModal() {
     setEditingFacility(null);
@@ -129,11 +186,6 @@ export function AdminFacilitiesPage() {
           facility_name: trimmedName,
           is_active: facilityActiveInput,
         });
-        setFacilities((prev) =>
-          prev
-            .map((item) => (item.id === updated.id ? updated : item))
-            .sort((a, b) => a.facility_name.localeCompare(b.facility_name))
-        );
         setFeedback({
           variant: 'success',
           title: 'Facility updated',
@@ -144,9 +196,6 @@ export function AdminFacilitiesPage() {
           facility_name: trimmedName,
           is_active: facilityActiveInput,
         });
-        setFacilities((prev) =>
-          [...prev, created].sort((a, b) => a.facility_name.localeCompare(b.facility_name))
-        );
         setFeedback({
           variant: 'success',
           title: 'Facility created',
@@ -156,6 +205,8 @@ export function AdminFacilitiesPage() {
       setConfirmSaveOpen(false);
       setEditorOpen(false);
       setEditingFacility(null);
+      fetchFacilities();
+      fetchCounts();
     } catch (err) {
       setConfirmSaveOpen(false);
       setEditorError(err.message || 'Could not save facility.');
@@ -186,8 +237,9 @@ export function AdminFacilitiesPage() {
     try {
       await api.delete(`/api/v1/admin/facilities/${deletingFacility.id}`);
       const removedName = deletingFacility.facility_name;
-      setFacilities((prev) => prev.filter((item) => item.id !== deletingFacility.id));
       setDeletingFacility(null);
+      fetchFacilities();
+      fetchCounts();
       setFeedback({
         variant: 'success',
         title: 'Facility deleted',
@@ -212,9 +264,10 @@ export function AdminFacilitiesPage() {
       const updated = await api.patch(`/api/v1/admin/facilities/${deletingFacility.id}`, {
         is_active: false,
       });
-      setFacilities((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
       setDeletingFacility(null);
       setDeleteConflict(false);
+      fetchFacilities();
+      fetchCounts();
       setFeedback({
         variant: 'success',
         title: 'Facility deactivated',
@@ -227,7 +280,7 @@ export function AdminFacilitiesPage() {
     }
   }
 
-  const activeCount = facilities.filter((f) => f.is_active).length;
+  const hasActiveFilters = Boolean(debouncedSearch.trim() || statusFilter !== 'all');
 
   return (
     <div className="facilities-page">
@@ -236,7 +289,7 @@ export function AdminFacilitiesPage() {
           <div className="facilities-page__title-row">
             <h2 className="facilities-page__heading">Hospitals &amp; RHUs</h2>
             <span className="facilities-page__count mono">
-              {activeCount} active / {facilities.length} total
+              {counts.activeCount} active / {counts.totalCount} total
             </span>
           </div>
           <p className="facilities-page__subtext">
@@ -274,7 +327,10 @@ export function AdminFacilitiesPage() {
             className="form-input facilities-search__input"
             placeholder="Search facility name..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
             aria-label="Search facilities"
           />
         </div>
@@ -287,7 +343,10 @@ export function AdminFacilitiesPage() {
               className={`facilities-filter-btn ${
                 statusFilter === value ? 'facilities-filter-btn--active' : ''
               }`}
-              onClick={() => setStatusFilter(value)}
+              onClick={() => {
+                setStatusFilter(value);
+                setPage(1);
+              }}
             >
               {value.charAt(0).toUpperCase() + value.slice(1)}
             </button>
@@ -299,20 +358,18 @@ export function AdminFacilitiesPage() {
         <div className="facilities-surface facilities-surface--padded">
           <LoadingSkeleton rows={5} height={22} />
         </div>
-      ) : filteredFacilities.length === 0 ? (
+      ) : facilities.length === 0 ? (
         <EmptyState
           title={
-            facilities.length === 0
-              ? 'No facilities registered yet'
-              : 'No matching facilities found'
+            !hasActiveFilters ? 'No facilities registered yet' : 'No matching facilities found'
           }
           description={
-            facilities.length === 0
+            !hasActiveFilters
               ? 'Add your first Hospital or Rural Health Unit so facility staff can select it.'
               : 'Try adjusting your search query or status filter.'
           }
           action={
-            facilities.length === 0 ? (
+            !hasActiveFilters ? (
               <Button variant="primary" onClick={openCreateModal}>
                 Add Facility
               </Button>
@@ -321,7 +378,9 @@ export function AdminFacilitiesPage() {
                 variant="secondary"
                 onClick={() => {
                   setSearchQuery('');
+                  setDebouncedSearch('');
                   setStatusFilter('all');
+                  setPage(1);
                 }}
               >
                 Clear Filters
@@ -343,7 +402,7 @@ export function AdminFacilitiesPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredFacilities.map((facility) => (
+                {facilities.map((facility) => (
                   <tr key={facility.id}>
                     <td>
                       <div className="facility-name-cell">
@@ -393,7 +452,7 @@ export function AdminFacilitiesPage() {
 
           {/* Mobile Card Stack */}
           <div className="facilities-card-list">
-            {filteredFacilities.map((facility) => (
+            {facilities.map((facility) => (
               <article key={facility.id} className="facility-card">
                 <div className="facility-card__top">
                   <span className="facility-card__name">{facility.facility_name}</span>
@@ -429,6 +488,19 @@ export function AdminFacilitiesPage() {
               </article>
             ))}
           </div>
+
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            totalPages={totalPages}
+            disabled={loading}
+            onPageChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(1);
+            }}
+          />
         </>
       )}
 

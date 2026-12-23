@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FilePlus2, RefreshCw, Search } from 'lucide-react';
 import { api } from '../api/client.js';
@@ -9,6 +9,7 @@ import { Alert } from '../components/ui/Alert.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.jsx';
+import { Pagination } from '../components/ui/Pagination.jsx';
 import './MySubmissionsPage.css';
 
 export function MySubmissionsPage() {
@@ -16,23 +17,44 @@ export function MySubmissionsPage() {
   const { subscribeIssueEvents, subscribeReconnect } = useLiveStream();
 
   const [issues, setIssues] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(id);
+  }, [searchQuery]);
 
   const fetchMyIssues = useCallback(
     async (signal) => {
       setLoading(true);
       setLoadError('');
       try {
-        const data = await api.get('/api/v1/issues', { signal });
-        const list = Array.isArray(data) ? data : [];
-        const mine = user?.id
-          ? list.filter((item) => String(item.reported_by_id) === String(user.id))
-          : list;
-        setIssues(mine);
+        const params = new URLSearchParams({
+          mine: 'true',
+          page: String(page),
+          page_size: String(pageSize),
+        });
+        if (statusFilter !== 'all') params.set('status', statusFilter);
+        if (debouncedSearch) params.set('search', debouncedSearch);
+
+        const data = await api.get(`/api/v1/issues?${params.toString()}`, { signal });
+        const list = Array.isArray(data) ? data : data?.items || [];
+        setIssues(list);
+        setTotal(typeof data?.total === 'number' ? data.total : list.length);
+        setTotalPages(typeof data?.total_pages === 'number' ? data.total_pages : 1);
       } catch (err) {
         if (err.name !== 'AbortError') {
           setLoadError(err.message || 'Could not load your submitted concerns.');
@@ -41,7 +63,7 @@ export function MySubmissionsPage() {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [user?.id]
+    [page, pageSize, statusFilter, debouncedSearch]
   );
 
   useEffect(() => {
@@ -50,18 +72,11 @@ export function MySubmissionsPage() {
     return () => controller.abort();
   }, [fetchMyIssues]);
 
-  // Live updates when support staff change status or reassign
   useEffect(() => {
     const unsubEvents = subscribeIssueEvents((payload) => {
       const incoming = payload?.issue;
       if (!incoming || String(incoming.reported_by_id) !== String(user?.id)) return;
-
-      setIssues((prev) => {
-        const exists = prev.some((item) => item.id === incoming.id);
-        return exists
-          ? prev.map((item) => (item.id === incoming.id ? incoming : item))
-          : [incoming, ...prev];
-      });
+      fetchMyIssues();
     });
 
     const unsubReconnect = subscribeReconnect(() => {
@@ -74,33 +89,13 @@ export function MySubmissionsPage() {
     };
   }, [subscribeIssueEvents, subscribeReconnect, user?.id, fetchMyIssues]);
 
-  const filteredIssues = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return issues.filter((issue) => {
-      if (statusFilter !== 'all' && issue.status !== statusFilter) return false;
-      if (q) {
-        const haystack = [
-          issue.issue_code,
-          issue.title,
-          issue.description,
-          issue.facility_name,
-          issue.assigned_to_name,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [issues, searchQuery, statusFilter]);
-
-  const doneCount = useMemo(() => issues.filter((i) => i.status === 'done').length, [issues]);
-  const activeCount = issues.length - doneCount;
+  const hasFilters = Boolean(searchQuery.trim() || statusFilter !== 'all');
 
   function clearFilters() {
     setSearchQuery('');
+    setDebouncedSearch('');
     setStatusFilter('all');
+    setPage(1);
   }
 
   return (
@@ -109,9 +104,7 @@ export function MySubmissionsPage() {
         <div className="my-submissions-page__title-group">
           <div className="my-submissions-page__title-row">
             <h2 className="my-submissions-page__heading">My Submissions</h2>
-            <span className="my-submissions-page__count mono">
-              {activeCount} active · {doneCount} resolved
-            </span>
+            <span className="my-submissions-page__count mono">{total} total</span>
           </div>
           <p className="my-submissions-page__subtext">
             Track the live status of EMR concerns you have submitted.
@@ -155,7 +148,7 @@ export function MySubmissionsPage() {
           <input
             type="search"
             className="form-input my-submissions-search__input"
-            placeholder="Search by ISS-0001, title, facility, or assignee..."
+            placeholder="Search by ISS-0001, title, facility..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="Search my submissions"
@@ -165,7 +158,10 @@ export function MySubmissionsPage() {
         <select
           className="form-select my-submissions-status-select"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
           aria-label="Filter by status"
         >
           <option value="all">All Statuses</option>
@@ -181,32 +177,47 @@ export function MySubmissionsPage() {
         <div className="my-submissions-loading">
           <LoadingSkeleton rows={5} height={52} />
         </div>
-      ) : filteredIssues.length === 0 ? (
+      ) : issues.length === 0 ? (
         <EmptyState
-          title={issues.length === 0 ? 'No concerns submitted yet' : 'No matching submissions'}
+          title={hasFilters ? 'No matching submissions' : 'No concerns submitted yet'}
           description={
-            issues.length === 0
-              ? 'Concerns you report will appear here with real-time status updates from QMeR support.'
-              : 'Try adjusting your search query or status filter.'
+            hasFilters
+              ? 'Try adjusting your search query or status filter.'
+              : 'Concerns you report will appear here with real-time status updates from QMeR support.'
           }
           action={
-            issues.length === 0 ? (
-              <Link to="/submit" style={{ textDecoration: 'none' }}>
-                <Button variant="primary">Submit Your First Issue</Button>
-              </Link>
-            ) : (
+            hasFilters ? (
               <Button variant="secondary" onClick={clearFilters}>
                 Clear Filters
               </Button>
+            ) : (
+              <Link to="/submit" style={{ textDecoration: 'none' }}>
+                <Button variant="primary">Submit Your First Issue</Button>
+              </Link>
             )
           }
         />
       ) : (
-        <section className="my-submissions-feed" aria-label="Submitted concerns list">
-          {filteredIssues.map((issue) => (
-            <IssueCard key={issue.id} issue={issue} canOperate={false} />
-          ))}
-        </section>
+        <>
+          <section className="my-submissions-feed" aria-label="Submitted concerns list">
+            {issues.map((issue) => (
+              <IssueCard key={issue.id} issue={issue} canOperate={false} />
+            ))}
+          </section>
+
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            totalPages={totalPages}
+            disabled={loading}
+            onPageChange={(nextPage) => setPage(nextPage)}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(1);
+            }}
+          />
+        </>
       )}
     </div>
   );

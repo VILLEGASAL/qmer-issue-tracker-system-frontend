@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Building2,
   Check,
@@ -20,6 +20,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.jsx';
 import { Modal } from '../components/ui/Modal.jsx';
+import { Pagination } from '../components/ui/Pagination.jsx';
 import './AdminUsersPage.css';
 
 const ROLE_LABELS = {
@@ -77,8 +78,22 @@ export function AdminUsersPage() {
 
   const [activeTab, setActiveTab] = useState('focal_persons'); // 'focal_persons' | 'qmer_staff'
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [staffRoleFilter, setStaffRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'inactive' | 'active'
+
+  // Server-side pagination state
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [counts, setCounts] = useState({
+    focalTotal: 0,
+    staffTotal: 0,
+    pendingFocal: 0,
+    activeTotal: 0,
+    inactiveTotal: 0,
+  });
 
   // Create Staff modal state
   const [createOpen, setCreateOpen] = useState(false);
@@ -101,23 +116,84 @@ export function AdminUsersPage() {
   const [tempPassword, setTempPassword] = useState('');
   const [copiedTemp, setCopiedTemp] = useState(false);
 
-  const fetchUsers = useCallback(async (signal) => {
-    setLoading(true);
-    setLoadError('');
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const fetchCounts = useCallback(async (signal) => {
     try {
-      const data = await api.get('/api/v1/admin/users', { signal });
-      const list = Array.isArray(data) ? data : data?.items || [];
-      setUsers(list);
-    } catch (err) {
-      if (err.name !== 'AbortError') {
-        setLoadError(err.message || 'Failed to load user accounts.');
-      }
-    } finally {
+      const [focalRes, staffRes, pendingRes, activeRes, inactiveRes] = await Promise.all([
+        api.get('/api/v1/admin/users?category=focal_person&page=1&page_size=1', { signal }),
+        api.get('/api/v1/admin/users?category=staff&page=1&page_size=1', { signal }),
+        api.get('/api/v1/admin/users?category=focal_person&is_active=false&page=1&page_size=1', {
+          signal,
+        }),
+        api.get('/api/v1/admin/users?is_active=true&page=1&page_size=1', { signal }),
+        api.get('/api/v1/admin/users?is_active=false&page=1&page_size=1', { signal }),
+      ]);
       if (!signal?.aborted) {
-        setLoading(false);
+        setCounts({
+          focalTotal: focalRes?.total ?? 0,
+          staffTotal: staffRes?.total ?? 0,
+          pendingFocal: pendingRes?.total ?? 0,
+          activeTotal: activeRes?.total ?? 0,
+          inactiveTotal: inactiveRes?.total ?? 0,
+        });
       }
+    } catch {
+      // Non-blocking: main list fetch handles error reporting
     }
   }, []);
+
+  const fetchUsers = useCallback(
+    async (signal) => {
+      setLoading(true);
+      setLoadError('');
+      try {
+        const params = new URLSearchParams({
+          category: activeTab === 'focal_persons' ? 'focal_person' : 'staff',
+          page: String(page),
+          page_size: String(pageSize),
+        });
+        if (activeTab === 'qmer_staff' && staffRoleFilter !== 'all') {
+          params.set('role', staffRoleFilter);
+        }
+        if (statusFilter === 'active') {
+          params.set('is_active', 'true');
+        } else if (statusFilter === 'inactive') {
+          params.set('is_active', 'false');
+        }
+        if (debouncedSearch.trim()) {
+          params.set('search', debouncedSearch.trim());
+        }
+
+        const data = await api.get(`/api/v1/admin/users?${params.toString()}`, { signal });
+        const list = Array.isArray(data) ? data : data?.items || [];
+        const nextTotal = typeof data?.total === 'number' ? data.total : list.length;
+        const nextTotalPages = typeof data?.total_pages === 'number' ? data.total_pages : 1;
+
+        setUsers(list);
+        setTotal(nextTotal);
+        setTotalPages(nextTotalPages);
+
+        if (page > nextTotalPages && nextTotalPages >= 1) {
+          setPage(nextTotalPages);
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setLoadError(err.message || 'Failed to load user accounts.');
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [activeTab, page, pageSize, staffRoleFilter, statusFilter, debouncedSearch]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -125,55 +201,24 @@ export function AdminUsersPage() {
     return () => controller.abort();
   }, [fetchUsers]);
 
-  const focalPersons = useMemo(
-    () => users.filter((account) => account.role === 'focal_person'),
-    [users]
-  );
-
-  const qmerStaff = useMemo(
-    () => users.filter((account) => account.role !== 'focal_person'),
-    [users]
-  );
-
-  const pendingFocalCount = useMemo(
-    () => focalPersons.filter((account) => !account.is_active).length,
-    [focalPersons]
-  );
-
-  const tabBaseList = activeTab === 'focal_persons' ? focalPersons : qmerStaff;
-
-  const filteredUsers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return tabBaseList.filter((account) => {
-      if (
-        activeTab === 'qmer_staff' &&
-        staffRoleFilter !== 'all' &&
-        account.role !== staffRoleFilter
-      ) {
-        return false;
-      }
-      if (statusFilter === 'active' && !account.is_active) return false;
-      if (statusFilter === 'inactive' && account.is_active) return false;
-      if (q) {
-        const displayName = getDisplayName(account).toLowerCase();
-        const uname = (account.username || '').toLowerCase();
-        const facilityName = (account.facility_name || '').toLowerCase();
-        if (!displayName.includes(q) && !uname.includes(q) && !facilityName.includes(q)) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [tabBaseList, activeTab, searchQuery, staffRoleFilter, statusFilter]);
-
-  const activeCount = useMemo(() => users.filter((u) => u.is_active).length, [users]);
-  const inactiveCount = users.length - activeCount;
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchCounts(controller.signal);
+    return () => controller.abort();
+  }, [fetchCounts]);
 
   function handleTabChange(nextTab) {
     setActiveTab(nextTab);
     setSearchQuery('');
+    setDebouncedSearch('');
     setStaffRoleFilter('all');
     setStatusFilter('all');
+    setPage(1);
+  }
+
+  function handleRefresh() {
+    fetchUsers();
+    fetchCounts();
   }
 
   function canToggleStatus(account) {
@@ -272,12 +317,16 @@ export function AdminUsersPage() {
       };
 
       const created = await api.post('/api/v1/admin/users', payload);
-      setUsers((prev) => [created, ...prev]);
       setCreateForm(INITIAL_CREATE_FORM);
       setShowCreatePassword(false);
       setConfirmCreateOpen(false);
       setCreateOpen(false);
       setActiveTab('qmer_staff');
+      setPage(1);
+      fetchCounts();
+      if (activeTab === 'qmer_staff' && page === 1) {
+        fetchUsers();
+      }
       setFeedback({
         variant: 'success',
         title: 'Staff account created',
@@ -310,16 +359,13 @@ export function AdminUsersPage() {
     setStatusError('');
 
     try {
-      const updated = await api.patch(`/api/v1/admin/users/${statusTarget.id}/status`, {
+      await api.patch(`/api/v1/admin/users/${statusTarget.id}/status`, {
         is_active: nextActive,
       });
-      setUsers((prev) =>
-        prev.map((item) =>
-          item.id === statusTarget.id ? { ...item, ...updated, is_active: nextActive } : item
-        )
-      );
       const displayName = getDisplayName(statusTarget);
       setStatusTarget(null);
+      fetchUsers();
+      fetchCounts();
       setFeedback({
         variant: 'success',
         title: nextActive ? 'Account activated' : 'Account deactivated',
@@ -387,11 +433,17 @@ export function AdminUsersPage() {
 
   function clearFilters() {
     setSearchQuery('');
+    setDebouncedSearch('');
     setStaffRoleFilter('all');
     setStatusFilter('all');
+    setPage(1);
   }
 
   const isFocalTab = activeTab === 'focal_persons';
+  const totalUsersCount = counts.activeTotal + counts.inactiveTotal;
+  const hasActiveFilters = Boolean(
+    debouncedSearch.trim() || statusFilter !== 'all' || (!isFocalTab && staffRoleFilter !== 'all')
+  );
 
   return (
     <div className="admin-users-page">
@@ -400,7 +452,8 @@ export function AdminUsersPage() {
           <div className="admin-users-page__title-row">
             <h2 className="admin-users-page__heading">User Accounts</h2>
             <span className="admin-users-page__count mono">
-              {inactiveCount} inactive · {activeCount} active / {users.length} total
+              {counts.inactiveTotal} inactive · {counts.activeTotal} active / {totalUsersCount}{' '}
+              total
             </span>
           </div>
           <p className="admin-users-page__subtext">
@@ -412,7 +465,7 @@ export function AdminUsersPage() {
         <div className="admin-users-page__header-actions">
           <Button
             variant="secondary"
-            onClick={() => fetchUsers()}
+            onClick={handleRefresh}
             disabled={loading}
             aria-label="Refresh user list"
           >
@@ -436,9 +489,9 @@ export function AdminUsersPage() {
           onClick={() => handleTabChange('focal_persons')}
         >
           <span>Focal Persons</span>
-          <span className="admin-users-tab__count mono">{focalPersons.length}</span>
-          {pendingFocalCount > 0 && (
-            <span className="admin-users-tab__pending mono">{pendingFocalCount} pending</span>
+          <span className="admin-users-tab__count mono">{counts.focalTotal}</span>
+          {counts.pendingFocal > 0 && (
+            <span className="admin-users-tab__pending mono">{counts.pendingFocal} pending</span>
           )}
         </button>
 
@@ -450,7 +503,7 @@ export function AdminUsersPage() {
           onClick={() => handleTabChange('qmer_staff')}
         >
           <span>QMeR Staff</span>
-          <span className="admin-users-tab__count mono">{qmerStaff.length}</span>
+          <span className="admin-users-tab__count mono">{counts.staffTotal}</span>
         </button>
       </div>
 
@@ -468,7 +521,7 @@ export function AdminUsersPage() {
         <Alert variant="error" title="Could not load user accounts">
           <div className="admin-users-error-row">
             <span>{loadError}</span>
-            <Button variant="secondary" size="sm" onClick={() => fetchUsers()}>
+            <Button variant="secondary" size="sm" onClick={handleRefresh}>
               Retry
             </Button>
           </div>
@@ -487,7 +540,10 @@ export function AdminUsersPage() {
                 : 'Search staff by name or @username...'
             }
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
             aria-label={isFocalTab ? 'Search focal persons' : 'Search QMeR staff'}
           />
         </div>
@@ -497,7 +553,10 @@ export function AdminUsersPage() {
             <select
               className="form-select admin-users-role-select"
               value={staffRoleFilter}
-              onChange={(e) => setStaffRoleFilter(e.target.value)}
+              onChange={(e) => {
+                setStaffRoleFilter(e.target.value);
+                setPage(1);
+              }}
               aria-label="Filter by staff role"
             >
               {STAFF_ROLE_OPTIONS.map((option) => (
@@ -520,7 +579,10 @@ export function AdminUsersPage() {
                 className={`admin-users-filter-btn ${
                   statusFilter === option.value ? 'admin-users-filter-btn--active' : ''
                 }`}
-                onClick={() => setStatusFilter(option.value)}
+                onClick={() => {
+                  setStatusFilter(option.value);
+                  setPage(1);
+                }}
               >
                 {option.label}
               </button>
@@ -533,24 +595,24 @@ export function AdminUsersPage() {
         <div className="admin-users-surface admin-users-surface--padded">
           <LoadingSkeleton rows={6} height={24} />
         </div>
-      ) : filteredUsers.length === 0 ? (
+      ) : users.length === 0 ? (
         <EmptyState
           title={
-            tabBaseList.length === 0
+            !hasActiveFilters
               ? isFocalTab
                 ? 'No focal persons registered yet'
                 : 'No QMeR staff accounts found'
               : 'No matching accounts'
           }
           description={
-            tabBaseList.length === 0
+            !hasActiveFilters
               ? isFocalTab
                 ? 'Hospital and RHU focal persons will appear here once they register an account.'
                 : 'Add support staff or admin accounts to manage EMR issues.'
               : 'Try adjusting your search query or filters.'
           }
           action={
-            tabBaseList.length === 0 ? (
+            !hasActiveFilters ? (
               !isFocalTab ? (
                 <Button variant="primary" onClick={openCreateModal}>
                   Add Staff Account
@@ -578,7 +640,7 @@ export function AdminUsersPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredUsers.map((account) => {
+                {users.map((account) => {
                   const displayName = getDisplayName(account);
                   const statusAllowed = canToggleStatus(account);
                   const resetAllowed = canResetPassword(account);
@@ -681,7 +743,7 @@ export function AdminUsersPage() {
 
           {/* Mobile Card Stack */}
           <div className="admin-users-card-list">
-            {filteredUsers.map((account) => {
+            {users.map((account) => {
               const displayName = getDisplayName(account);
               const statusAllowed = canToggleStatus(account);
               const resetAllowed = canResetPassword(account);
@@ -773,6 +835,19 @@ export function AdminUsersPage() {
               );
             })}
           </div>
+
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            totalPages={totalPages}
+            disabled={loading}
+            onPageChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(1);
+            }}
+          />
         </>
       )}
 

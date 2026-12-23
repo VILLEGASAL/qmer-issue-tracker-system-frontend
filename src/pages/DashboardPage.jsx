@@ -22,6 +22,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.jsx';
 import { Modal } from '../components/ui/Modal.jsx';
+import { Pagination } from '../components/ui/Pagination.jsx';
 import { StatusBadge } from '../components/ui/StatusBadge.jsx';
 import {
   isAudioUnlocked,
@@ -92,6 +93,10 @@ export function DashboardPage() {
   const { supportStaff, subscribeIssueEvents, subscribeReconnect } = useLiveStream();
 
   const [issues, setIssues] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [stats, setStats] = useState({
     pending: 0,
     acknowledged: 0,
@@ -110,6 +115,7 @@ export function DashboardPage() {
   const [scopeFilter, setScopeFilter] = useState(() => (canOperate ? 'me' : 'all')); // 'me' | 'all' | 'unassigned'
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
 
   // Details modal state
   const [detailIssueId, setDetailIssueId] = useState(null);
@@ -145,27 +151,50 @@ export function DashboardPage() {
     });
   }, []);
 
-  const fetchDashboardData = useCallback(async (signal) => {
-    setLoading(true);
-    setLoadError('');
-    try {
-      const [issueData, statsData] = await Promise.all([
-        api.get('/api/v1/issues', { signal }),
-        api.get('/api/v1/issues/stats', { signal }),
-      ]);
-      const list = Array.isArray(issueData) ? issueData : [];
-      setIssues(list);
-      setStats(statsData || computeStatsFromList(list));
-    } catch (err) {
-      if (err.name !== 'AbortError') {
-        setLoadError(err.message || 'Failed to load support dashboard.');
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(id);
+  }, [searchQuery]);
+
+  const fetchDashboardData = useCallback(
+    async (signal) => {
+      setLoading(true);
+      setLoadError('');
+      try {
+        const params = new URLSearchParams({
+          exclude_status: 'done',
+          page: String(page),
+          page_size: String(pageSize),
+        });
+        if (scopeFilter === 'me') params.set('assigned_to', 'me');
+        if (scopeFilter === 'unassigned') params.set('assigned_to', 'unassigned');
+        if (statusFilter !== 'all') params.set('status', statusFilter);
+        if (debouncedSearch) params.set('search', debouncedSearch);
+
+        const [issueData, statsData] = await Promise.all([
+          api.get(`/api/v1/issues?${params.toString()}`, { signal }),
+          api.get('/api/v1/issues/stats', { signal }),
+        ]);
+        const list = Array.isArray(issueData) ? issueData : issueData?.items || [];
+        setIssues(list);
+        setTotal(typeof issueData?.total === 'number' ? issueData.total : list.length);
+        setTotalPages(typeof issueData?.total_pages === 'number' ? issueData.total_pages : 1);
+        setStats(statsData || computeStatsFromList(list));
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setLoadError(err.message || 'Failed to load support dashboard.');
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-    } finally {
-      if (!signal?.aborted) {
-        setLoading(false);
-      }
-    }
-  }, []);
+    },
+    [page, pageSize, scopeFilter, statusFilter, debouncedSearch]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -176,23 +205,10 @@ export function DashboardPage() {
   // Live WebSocket updates + reconnect recovery
   useEffect(() => {
     const unsubEvents = subscribeIssueEvents((payload) => {
-      const incoming = payload?.issue;
-      if (!incoming) return;
-
-      setIssues((prev) => {
-        const exists = prev.some((item) => item.id === incoming.id);
-        const nextList = exists
-          ? prev.map((item) => (item.id === incoming.id ? incoming : item))
-          : [incoming, ...prev];
-        setStats(computeStatsFromList(nextList));
-        return nextList;
-      });
-
-      if (payload.event === 'issue_created') {
-        if (soundEnabledRef.current) {
-          playAlertChime();
-        }
+      if (payload?.event === 'issue_created' && soundEnabledRef.current) {
+        playAlertChime();
       }
+      fetchDashboardData();
     });
 
     const unsubReconnect = subscribeReconnect(() => {
@@ -205,55 +221,10 @@ export function DashboardPage() {
     };
   }, [subscribeIssueEvents, subscribeReconnect, fetchDashboardData]);
 
-  // Active (non-archived) issues only; Done issues live on /archived
-  const activeIssues = useMemo(
-    () => issues.filter((issue) => issue.status !== 'done'),
-    [issues]
-  );
-
-  const filteredIssues = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return activeIssues.filter((issue) => {
-      if (scopeFilter === 'me' && String(issue.assigned_to_id) !== String(user?.id)) {
-        return false;
-      }
-      if (scopeFilter === 'unassigned' && issue.assigned_to_id !== null) {
-        return false;
-      }
-      if (statusFilter !== 'all' && issue.status !== statusFilter) {
-        return false;
-      }
-      if (q) {
-        const haystack = [
-          issue.issue_code,
-          issue.title,
-          issue.description,
-          issue.facility_name,
-          issue.sender_name,
-          issue.assigned_to_name,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [activeIssues, scopeFilter, statusFilter, searchQuery, user?.id]);
-
+  const activeTotalCount = Math.max(0, (stats.total || 0) - (stats.done || 0));
   const detailIssue = useMemo(
     () => issues.find((item) => item.id === detailIssueId) || null,
     [issues, detailIssueId]
-  );
-
-  const assignedToMeCount = useMemo(
-    () => activeIssues.filter((item) => String(item.assigned_to_id) === String(user?.id)).length,
-    [activeIssues, user?.id]
-  );
-
-  const unassignedCount = useMemo(
-    () => activeIssues.filter((item) => item.assigned_to_id === null).length,
-    [activeIssues]
   );
 
   function handleRequestStatusChange(issue, nextStatus) {
@@ -292,15 +263,11 @@ export function DashboardPage() {
         });
       }
 
-      setIssues((prev) => {
-        const nextList = prev.map((item) => (item.id === updated.id ? updated : item));
-        setStats(computeStatsFromList(nextList));
-        return nextList;
-      });
       if (type === 'status' && nextValue === 'done' && detailIssueId === updated.id) {
         setDetailIssueId(null);
       }
       setPendingAction(null);
+      fetchDashboardData();
       setFeedback({
         variant: 'success',
         title:
@@ -332,6 +299,8 @@ export function DashboardPage() {
     setScopeFilter('all');
     setStatusFilter('all');
     setSearchQuery('');
+    setDebouncedSearch('');
+    setPage(1);
   }
 
   return (
@@ -353,6 +322,7 @@ export function DashboardPage() {
                   navigate('/archived');
                 } else {
                   setStatusFilter((prev) => (prev === card.key ? 'all' : card.key));
+                  setPage(1);
                 }
               }}
               aria-pressed={isSelected}
@@ -399,10 +369,12 @@ export function DashboardPage() {
               className={`dashboard-scope-btn ${
                 scopeFilter === 'me' ? 'dashboard-scope-btn--active' : ''
               }`}
-              onClick={() => setScopeFilter('me')}
+              onClick={() => {
+                setScopeFilter('me');
+                setPage(1);
+              }}
             >
               <span>Assigned to Me</span>
-              <span className="dashboard-scope-btn__count mono">{assignedToMeCount}</span>
             </button>
           )}
 
@@ -411,10 +383,13 @@ export function DashboardPage() {
             className={`dashboard-scope-btn ${
               scopeFilter === 'all' ? 'dashboard-scope-btn--active' : ''
             }`}
-            onClick={() => setScopeFilter('all')}
+            onClick={() => {
+              setScopeFilter('all');
+              setPage(1);
+            }}
           >
             <span>All Issues</span>
-            <span className="dashboard-scope-btn__count mono">{activeIssues.length}</span>
+            <span className="dashboard-scope-btn__count mono">{activeTotalCount}</span>
           </button>
 
           <button
@@ -422,10 +397,12 @@ export function DashboardPage() {
             className={`dashboard-scope-btn ${
               scopeFilter === 'unassigned' ? 'dashboard-scope-btn--active' : ''
             }`}
-            onClick={() => setScopeFilter('unassigned')}
+            onClick={() => {
+              setScopeFilter('unassigned');
+              setPage(1);
+            }}
           >
             <span>Unassigned</span>
-            <span className="dashboard-scope-btn__count mono">{unassignedCount}</span>
           </button>
         </div>
 
@@ -445,7 +422,10 @@ export function DashboardPage() {
           <select
             className="form-select dashboard-status-select"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             aria-label="Filter by status"
           >
             <option value="all">All Active Statuses</option>
@@ -514,20 +494,20 @@ export function DashboardPage() {
         <div className="dashboard-loading">
           <LoadingSkeleton rows={6} height={48} />
         </div>
-      ) : filteredIssues.length === 0 ? (
+      ) : issues.length === 0 ? (
         <EmptyState
           title={
-            activeIssues.length === 0
+            activeTotalCount === 0
               ? 'All caught up — no active concerns'
               : 'No matching concerns'
           }
           description={
-            activeIssues.length === 0
+            activeTotalCount === 0
               ? 'New EMR concerns submitted by focal persons will appear here automatically. Resolved concerns are stored in Archived Issues.'
               : 'Try adjusting your scope, status filter, or search query.'
           }
           action={
-            activeIssues.length > 0 ? (
+            activeTotalCount > 0 ? (
               <Button variant="secondary" onClick={clearFilters}>
                 Clear Filters
               </Button>
@@ -535,8 +515,9 @@ export function DashboardPage() {
           }
         />
       ) : (
-        <section className="dashboard-card-grid" aria-label="Active concerns grid">
-          {filteredIssues.map((issue) => {
+        <>
+          <section className="dashboard-card-grid" aria-label="Active concerns grid">
+            {issues.map((issue) => {
             const isMine = String(issue.assigned_to_id) === String(user?.id);
             return (
               <article
@@ -636,7 +617,21 @@ export function DashboardPage() {
               </article>
             );
           })}
-        </section>
+          </section>
+
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            totalPages={totalPages}
+            disabled={loading}
+            onPageChange={(nextPage) => setPage(nextPage)}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(1);
+            }}
+          />
+        </>
       )}
 
       {/* Full Details & Media Modal */}
