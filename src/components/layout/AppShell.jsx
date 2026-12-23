@@ -122,8 +122,8 @@ export function AppShell() {
               className="app-shell__brand-logo"
             />
             <div className="app-shell__brand-text">
-              <span className="app-shell__brand-name">QMeR EMR</span>
-              <span className="app-shell__brand-sub">Issue Tracker</span>
+              <span className="app-shell__brand-name">QMeR</span>
+              <span className="app-shell__brand-sub">System Support</span>
             </div>
           </div>
           <button

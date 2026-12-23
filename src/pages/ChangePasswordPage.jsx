@@ -73,6 +73,7 @@ export function ChangePasswordPage() {
 
   return (
     <AuthLayout
+      layout="crest"
       title="Change Password"
       subtitle={
         isForced
