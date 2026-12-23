@@ -1,16 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { RefreshCw, Search, Volume2, VolumeX } from 'lucide-react';
+import {
+  Building2,
+  Clock,
+  Eye,
+  Paperclip,
+  RefreshCw,
+  Search,
+  User,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLiveStream } from '../context/LiveStreamContext.jsx';
 import { OnlineStaffBar } from '../components/live/OnlineStaffBar.jsx';
-import { IssueCard } from '../components/issues/IssueCard.jsx';
+import { IssueDetailInspector } from '../components/issues/IssueDetailInspector.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.jsx';
+import { Modal } from '../components/ui/Modal.jsx';
+import { StatusBadge } from '../components/ui/StatusBadge.jsx';
 import {
   isAudioUnlocked,
   playAlertChime,
@@ -27,6 +39,14 @@ const KPI_CARDS = [
   { key: 'currently_working', label: 'Currently Working', modifier: 'working' },
   { key: 'forwarded_to_programmers', label: 'Forwarded to Dev', modifier: 'forwarded' },
   { key: 'done', label: 'Done', modifier: 'done' },
+];
+
+const STATUS_OPTIONS = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'acknowledged', label: 'Acknowledged' },
+  { value: 'currently_working', label: 'Currently Working' },
+  { value: 'forwarded_to_programmers', label: 'Forwarded to Programmers' },
+  { value: 'done', label: 'Done (Resolved)' },
 ];
 
 const STATUS_LABELS = {
@@ -54,6 +74,18 @@ function computeStatsFromList(issueList) {
   return counts;
 }
 
+function formatCompactTime(isoString) {
+  if (!isoString) return '';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -79,6 +111,9 @@ export function DashboardPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Details modal state
+  const [detailIssueId, setDetailIssueId] = useState(null);
+
   // Sound preference
   const [soundEnabled, setSoundEnabled] = useState(() => {
     try {
@@ -92,7 +127,6 @@ export function DashboardPage() {
 
   // Pending action confirmations
   const [pendingAction, setPendingAction] = useState(null);
-  // { type: 'status' | 'assign', issue, nextValue, label }
   const [mutating, setMutating] = useState(false);
 
   useEffect(() => {
@@ -104,7 +138,6 @@ export function DashboardPage() {
     }
   }, [soundEnabled]);
 
-  // Sync browser audio unlock status
   useEffect(() => {
     setAudioUnlocked(isAudioUnlocked());
     return subscribeAudioUnlock((unlocked) => {
@@ -208,6 +241,11 @@ export function DashboardPage() {
     });
   }, [activeIssues, scopeFilter, statusFilter, searchQuery, user?.id]);
 
+  const detailIssue = useMemo(
+    () => issues.find((item) => item.id === detailIssueId) || null,
+    [issues, detailIssueId]
+  );
+
   const assignedToMeCount = useMemo(
     () => activeIssues.filter((item) => String(item.assigned_to_id) === String(user?.id)).length,
     [activeIssues, user?.id]
@@ -233,7 +271,9 @@ export function DashboardPage() {
       type: 'assign',
       issue,
       nextValue: nextAssigneeId,
-      label: staffMember ? staffMember.full_name || staffMember.username : 'Any Available (Unassigned)',
+      label: staffMember
+        ? staffMember.full_name || staffMember.username
+        : 'Any Available (Unassigned)',
     });
   }
 
@@ -257,6 +297,9 @@ export function DashboardPage() {
         setStats(computeStatsFromList(nextList));
         return nextList;
       });
+      if (type === 'status' && nextValue === 'done' && detailIssueId === updated.id) {
+        setDetailIssueId(null);
+      }
       setPendingAction(null);
       setFeedback({
         variant: 'success',
@@ -466,14 +509,18 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Live Issue Feed */}
+      {/* Option 3: Structured 2-Column Card Grid */}
       {loading ? (
         <div className="dashboard-loading">
-          <LoadingSkeleton rows={5} height={56} />
+          <LoadingSkeleton rows={6} height={48} />
         </div>
       ) : filteredIssues.length === 0 ? (
         <EmptyState
-          title={activeIssues.length === 0 ? 'All caught up — no active concerns' : 'No matching concerns'}
+          title={
+            activeIssues.length === 0
+              ? 'All caught up — no active concerns'
+              : 'No matching concerns'
+          }
           description={
             activeIssues.length === 0
               ? 'New EMR concerns submitted by focal persons and trainers will appear here automatically. Resolved concerns are stored in Archived Issues.'
@@ -488,20 +535,131 @@ export function DashboardPage() {
           }
         />
       ) : (
-        <section className="dashboard-feed" aria-label="Live issue feed">
-          {filteredIssues.map((issue) => (
-            <IssueCard
-              key={issue.id}
-              issue={issue}
-              supportStaff={supportStaff}
-              canOperate={canOperate}
-              isAssignedToMe={String(issue.assigned_to_id) === String(user?.id)}
-              onRequestStatusChange={handleRequestStatusChange}
-              onRequestAssignChange={handleRequestAssignChange}
-            />
-          ))}
+        <section className="dashboard-card-grid" aria-label="Active concerns grid">
+          {filteredIssues.map((issue) => {
+            const isMine = String(issue.assigned_to_id) === String(user?.id);
+            return (
+              <article
+                key={issue.id}
+                className={`grid-issue-card grid-issue-card--${issue.status}`}
+              >
+                <header className="grid-issue-card__header">
+                  <div className="grid-issue-card__ids">
+                    <span className="grid-issue-card__code mono">{issue.issue_code}</span>
+                    <StatusBadge status={issue.status} />
+                    {isMine && <span className="grid-issue-card__mine">Mine</span>}
+                  </div>
+                  <span className="grid-issue-card__time mono">
+                    <Clock size={11} aria-hidden="true" />
+                    <span>{formatCompactTime(issue.created_at)}</span>
+                  </span>
+                </header>
+
+                <div className="grid-issue-card__body">
+                  <h3 className="grid-issue-card__title">{issue.title}</h3>
+                  <p className="grid-issue-card__desc">{issue.description}</p>
+
+                  <div className="grid-issue-card__meta">
+                    <span className="grid-issue-card__meta-item">
+                      <Building2 size={12} aria-hidden="true" />
+                      <strong>{issue.facility_name}</strong>
+                    </span>
+                    <span className="grid-issue-card__meta-item">
+                      <User size={12} aria-hidden="true" />
+                      <span>{issue.sender_name}</span>
+                    </span>
+                    {issue.attachments?.length > 0 && (
+                      <span className="grid-issue-card__attach mono">
+                        <Paperclip size={11} aria-hidden="true" />
+                        <span>{issue.attachments.length}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <footer className="grid-issue-card__footer">
+                  {canOperate ? (
+                    <div className="grid-issue-card__selects">
+                      <select
+                        className="form-select grid-issue-card__select"
+                        aria-label={`Status for ${issue.issue_code}`}
+                        value={issue.status}
+                        onChange={(e) => {
+                          const nextStatus = e.target.value;
+                          if (nextStatus !== issue.status) {
+                            handleRequestStatusChange(issue, nextStatus);
+                          }
+                        }}
+                      >
+                        {STATUS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        className="form-select grid-issue-card__select"
+                        aria-label={`Assignee for ${issue.issue_code}`}
+                        value={issue.assigned_to_id || ''}
+                        onChange={(e) => {
+                          const nextAssigneeId = e.target.value || null;
+                          if (nextAssigneeId !== (issue.assigned_to_id || null)) {
+                            handleRequestAssignChange(issue, nextAssigneeId);
+                          }
+                        }}
+                      >
+                        <option value="">Any Available</option>
+                        {supportStaff.map((member) => (
+                          <option key={member.id} value={member.id}>
+                            {member.is_online ? '● ' : '○ '}
+                            {member.full_name || member.username}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <span className="grid-issue-card__readonly-assignee">
+                      Assignee: <strong>{issue.assigned_to_name || 'Any Available'}</strong>
+                    </span>
+                  )}
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setDetailIssueId(issue.id)}
+                  >
+                    <Eye size={13} aria-hidden="true" />
+                    <span>Details</span>
+                  </Button>
+                </footer>
+              </article>
+            );
+          })}
         </section>
       )}
+
+      {/* Full Details & Media Modal */}
+      <Modal
+        isOpen={Boolean(detailIssue) && !pendingAction}
+        size="lg"
+        title={detailIssue ? `${detailIssue.issue_code} — Concern Details` : 'Concern Details'}
+        onClose={() => setDetailIssueId(null)}
+      >
+        {detailIssue && (
+          <div className="dashboard-detail-modal">
+            <IssueDetailInspector
+              issue={detailIssue}
+              supportStaff={supportStaff}
+              canOperate={canOperate}
+              isAssignedToMe={String(detailIssue.assigned_to_id) === String(user?.id)}
+              onRequestStatusChange={handleRequestStatusChange}
+              onRequestAssignChange={handleRequestAssignChange}
+              embedded
+            />
+          </div>
+        )}
+      </Modal>
 
       {/* Confirmation Dialog for Status / Reassignment */}
       <ConfirmDialog

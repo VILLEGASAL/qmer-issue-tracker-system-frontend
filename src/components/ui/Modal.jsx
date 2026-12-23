@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import './Modal.css';
 
-export function Modal({ isOpen, title, onClose, children, footer }) {
+export function Modal({ isOpen, title, onClose, children, footer, size = 'md' }) {
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event) => {
@@ -28,7 +28,7 @@ export function Modal({ isOpen, title, onClose, children, footer }) {
         }
       }}
     >
-      <div className="ui-modal">
+      <div className={`ui-modal ui-modal--${size}`}>
         <header className="ui-modal__header">
           <h2 id="ui-modal-title" className="ui-modal__title">
             {title}

@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Building2, CheckCircle2, Clock } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Bell, Building2, CheckCheck, CheckCircle2, Clock, UserCheck } from 'lucide-react';
 import { api } from '../../api/client.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useLiveStream } from '../../context/LiveStreamContext.jsx';
+import { playAlertChime } from '../../utils/notificationSound.js';
 import { Button } from '../ui/Button.jsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.jsx';
 import { LoadingSkeleton } from '../ui/LoadingSkeleton.jsx';
+import { StatusBadge } from '../ui/StatusBadge.jsx';
 import './NotificationBell.css';
 
-const BELL_ROLES = new Set(['support', 'admin', 'super_admin']);
+const STAFF_BELL_ROLES = new Set(['support', 'admin', 'super_admin']);
+const REPORTER_BELL_ROLES = new Set(['focal_person', 'trainer']);
+const MAX_REPORTER_NOTIFICATIONS = 30;
 
 function formatTime(isoString) {
   if (!isoString) return '';
@@ -31,26 +36,67 @@ function isRelevantPending(issue, user) {
   );
 }
 
+function getReporterStorageKey(userId) {
+  return `qmer_reporter_notifications_${userId}`;
+}
+
+function loadStoredReporterNotifs(userId) {
+  if (!userId) return [];
+  try {
+    const raw = localStorage.getItem(getReporterStorageKey(userId));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredReporterNotifs(userId, items) {
+  if (!userId) return;
+  try {
+    localStorage.setItem(getReporterStorageKey(userId), JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function NotificationBell() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { subscribeIssueEvents, subscribeReconnect } = useLiveStream();
 
   const [open, setOpen] = useState(false);
+
+  // Staff mode state (support / admin / super_admin)
   const [pendingIssues, setPendingIssues] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
-
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [acknowledging, setAcknowledging] = useState(false);
   const [ackError, setAckError] = useState('');
 
+  // Reporter mode state (focal_person / trainer)
+  const [reporterNotifs, setReporterNotifs] = useState([]);
+
   const wrapperRef = useRef(null);
-  const isVisible = Boolean(user && BELL_ROLES.has(user.role));
+  const isStaffMode = Boolean(user && STAFF_BELL_ROLES.has(user.role));
+  const isReporterMode = Boolean(user && REPORTER_BELL_ROLES.has(user.role));
+  const isVisible = isStaffMode || isReporterMode;
   const canAcknowledge = user?.role === 'support' || user?.role === 'admin';
 
+  // Hydrate persisted reporter notifications on login/user change
+  useEffect(() => {
+    if (!isReporterMode || !user?.id) {
+      setReporterNotifs([]);
+      return;
+    }
+    setReporterNotifs(loadStoredReporterNotifs(user.id));
+  }, [isReporterMode, user?.id]);
+
+  // Fetch pending concerns for staff roles
   const fetchPending = useCallback(
     async (signal) => {
-      if (!isVisible) return;
+      if (!isStaffMode) return;
       setLoading(true);
       setLoadError('');
       try {
@@ -65,44 +111,87 @@ export function NotificationBell() {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [isVisible, user]
+    [isStaffMode, user]
   );
 
   useEffect(() => {
-    if (!isVisible) return undefined;
+    if (!isStaffMode) return undefined;
     const controller = new AbortController();
     fetchPending(controller.signal);
     return () => controller.abort();
-  }, [isVisible, fetchPending]);
+  }, [isStaffMode, fetchPending]);
 
+  // Live WebSocket subscriptions for both Staff and Reporter modes
   useEffect(() => {
-    if (!isVisible) return undefined;
+    if (!isVisible || !user) return undefined;
 
     const unsubEvents = subscribeIssueEvents((payload) => {
       const incoming = payload?.issue;
       if (!incoming) return;
 
-      setPendingIssues((prev) => {
-        const relevant = isRelevantPending(incoming, user);
-        const exists = prev.some((item) => item.id === incoming.id);
-        if (!relevant) {
-          return exists ? prev.filter((item) => item.id !== incoming.id) : prev;
-        }
-        return exists
-          ? prev.map((item) => (item.id === incoming.id ? incoming : item))
-          : [incoming, ...prev];
-      });
+      if (isStaffMode) {
+        setPendingIssues((prev) => {
+          const relevant = isRelevantPending(incoming, user);
+          const exists = prev.some((item) => item.id === incoming.id);
+          if (!relevant) {
+            return exists ? prev.filter((item) => item.id !== incoming.id) : prev;
+          }
+          return exists
+            ? prev.map((item) => (item.id === incoming.id ? incoming : item))
+            : [incoming, ...prev];
+        });
+      }
+
+      if (
+        isReporterMode &&
+        payload.event === 'issue_updated' &&
+        String(incoming.reported_by_id) === String(user.id)
+      ) {
+        const timestamp = incoming.updated_at || new Date().toISOString();
+        const dedupeKey = `${incoming.id}-${incoming.status}-${incoming.assigned_to_id || 'none'}-${timestamp}`;
+        const entry = {
+          uid: dedupeKey,
+          issue_id: incoming.id,
+          issue_code: incoming.issue_code,
+          title: incoming.title,
+          status: incoming.status,
+          assigned_to_name: incoming.assigned_to_name || 'Any Available',
+          timestamp,
+          read: false,
+        };
+
+        setReporterNotifs((prev) => {
+          if (prev.some((item) => item.uid === dedupeKey)) {
+            return prev;
+          }
+          const next = [entry, ...prev].slice(0, MAX_REPORTER_NOTIFICATIONS);
+          saveStoredReporterNotifs(user.id, next);
+          return next;
+        });
+
+        playAlertChime();
+      }
     });
 
     const unsubReconnect = subscribeReconnect(() => {
-      fetchPending();
+      if (isStaffMode) {
+        fetchPending();
+      }
     });
 
     return () => {
       unsubEvents();
       unsubReconnect();
     };
-  }, [isVisible, user, subscribeIssueEvents, subscribeReconnect, fetchPending]);
+  }, [
+    isVisible,
+    isStaffMode,
+    isReporterMode,
+    user,
+    subscribeIssueEvents,
+    subscribeReconnect,
+    fetchPending,
+  ]);
 
   // Close popover on outside click or Escape
   useEffect(() => {
@@ -128,7 +217,7 @@ export function NotificationBell() {
     };
   }, [open, confirmTarget]);
 
-  const sortedIssues = useMemo(() => {
+  const sortedPendingIssues = useMemo(() => {
     return [...pendingIssues].sort((a, b) => {
       const aMine = String(a.assigned_to_id) === String(user?.id);
       const bMine = String(b.assigned_to_id) === String(user?.id);
@@ -136,6 +225,11 @@ export function NotificationBell() {
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
   }, [pendingIssues, user?.id]);
+
+  const unreadReporterCount = useMemo(
+    () => reporterNotifs.filter((item) => !item.read).length,
+    [reporterNotifs]
+  );
 
   async function handleConfirmAcknowledge() {
     if (!confirmTarget) return;
@@ -154,10 +248,37 @@ export function NotificationBell() {
     }
   }
 
+  function handleMarkAllRead() {
+    if (!user?.id) return;
+    setReporterNotifs((prev) => {
+      const next = prev.map((item) => ({ ...item, read: true }));
+      saveStoredReporterNotifs(user.id, next);
+      return next;
+    });
+  }
+
+  function handleClearReporterNotifs() {
+    if (!user?.id) return;
+    setReporterNotifs([]);
+    saveStoredReporterNotifs(user.id, []);
+  }
+
+  function handleOpenReporterNotif(uid) {
+    if (user?.id) {
+      setReporterNotifs((prev) => {
+        const next = prev.map((item) => (item.uid === uid ? { ...item, read: true } : item));
+        saveStoredReporterNotifs(user.id, next);
+        return next;
+      });
+    }
+    setOpen(false);
+    navigate('/my-issues');
+  }
+
   if (!isVisible) return null;
 
-  const count = sortedIssues.length;
-  const badgeText = count > 99 ? '99+' : String(count);
+  const badgeCount = isStaffMode ? sortedPendingIssues.length : unreadReporterCount;
+  const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
 
   return (
     <div className="notif-bell" ref={wrapperRef}>
@@ -165,12 +286,16 @@ export function NotificationBell() {
         type="button"
         className={`notif-bell__trigger ${open ? 'notif-bell__trigger--open' : ''}`}
         onClick={() => setOpen((prev) => !prev)}
-        aria-label={`Notifications (${count} pending)`}
+        aria-label={
+          isStaffMode
+            ? `Notifications (${badgeCount} pending)`
+            : `Status updates (${badgeCount} unread)`
+        }
         aria-expanded={open}
         aria-haspopup="dialog"
       >
         <Bell size={18} strokeWidth={2} aria-hidden="true" />
-        {count > 0 && (
+        {badgeCount > 0 && (
           <span className="notif-bell__badge mono" aria-hidden="true">
             {badgeText}
           </span>
@@ -178,100 +303,176 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="notif-popover" role="dialog" aria-label="Pending concern notifications">
+        <div
+          className="notif-popover"
+          role="dialog"
+          aria-label={isStaffMode ? 'Pending concern notifications' : 'Status update notifications'}
+        >
           <header className="notif-popover__header">
-            <span className="notif-popover__title">Pending Concerns</span>
-            <span className="notif-popover__count mono">{count}</span>
+            <div className="notif-popover__header-left">
+              <span className="notif-popover__title">
+                {isStaffMode ? 'Pending Concerns' : 'Status Updates'}
+              </span>
+              <span className="notif-popover__count mono">{badgeCount}</span>
+            </div>
+
+            {isReporterMode && reporterNotifs.length > 0 && (
+              <div className="notif-popover__header-actions">
+                {unreadReporterCount > 0 && (
+                  <button
+                    type="button"
+                    className="notif-popover__header-btn"
+                    onClick={handleMarkAllRead}
+                  >
+                    <CheckCheck size={12} aria-hidden="true" />
+                    <span>Mark read</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="notif-popover__header-btn"
+                  onClick={handleClearReporterNotifs}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
           </header>
 
           <div className="notif-popover__body">
-            {loading && count === 0 ? (
-              <div className="notif-popover__padded">
-                <LoadingSkeleton rows={3} height={36} />
-              </div>
-            ) : loadError ? (
-              <div className="notif-popover__error">
-                <span>{loadError}</span>
-                <Button variant="secondary" size="sm" onClick={() => fetchPending()}>
-                  Retry
-                </Button>
-              </div>
-            ) : count === 0 ? (
+            {isStaffMode ? (
+              loading && sortedPendingIssues.length === 0 ? (
+                <div className="notif-popover__padded">
+                  <LoadingSkeleton rows={3} height={36} />
+                </div>
+              ) : loadError ? (
+                <div className="notif-popover__error">
+                  <span>{loadError}</span>
+                  <Button variant="secondary" size="sm" onClick={() => fetchPending()}>
+                    Retry
+                  </Button>
+                </div>
+              ) : sortedPendingIssues.length === 0 ? (
+                <div className="notif-popover__empty">
+                  All caught up — no pending concerns right now.
+                </div>
+              ) : (
+                <ul className="notif-popover__list">
+                  {sortedPendingIssues.map((issue) => {
+                    const isMine = String(issue.assigned_to_id) === String(user?.id);
+                    return (
+                      <li key={issue.id} className="notif-item">
+                        <div className="notif-item__top">
+                          <div className="notif-item__ids">
+                            <span className="notif-item__code mono">{issue.issue_code}</span>
+                            {isMine ? (
+                              <span className="notif-item__tag notif-item__tag--mine">
+                                Assigned to You
+                              </span>
+                            ) : issue.assigned_to_id === null ? (
+                              <span className="notif-item__tag">Unassigned</span>
+                            ) : null}
+                          </div>
+                          <span className="notif-item__time mono">
+                            <Clock size={11} aria-hidden="true" />
+                            <span>{formatTime(issue.created_at)}</span>
+                          </span>
+                        </div>
+
+                        <div className="notif-item__summary">{issue.title}</div>
+
+                        <div className="notif-item__footer">
+                          <span className="notif-item__facility">
+                            <Building2 size={12} aria-hidden="true" />
+                            <span>{issue.facility_name}</span>
+                          </span>
+
+                          {canAcknowledge && (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => {
+                                setAckError('');
+                                setConfirmTarget(issue);
+                              }}
+                            >
+                              <CheckCircle2 size={13} aria-hidden="true" />
+                              <span>Acknowledge</span>
+                            </Button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )
+            ) : reporterNotifs.length === 0 ? (
               <div className="notif-popover__empty">
-                All caught up — no pending concerns right now.
+                No status updates yet — you&apos;ll be notified here as support responds.
               </div>
             ) : (
               <ul className="notif-popover__list">
-                {sortedIssues.map((issue) => {
-                  const isMine = String(issue.assigned_to_id) === String(user?.id);
-                  return (
-                    <li key={issue.id} className="notif-item">
+                {reporterNotifs.map((item) => (
+                  <li
+                    key={item.uid}
+                    className={`notif-item notif-item--clickable ${
+                      !item.read ? 'notif-item--unread' : ''
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      className="notif-item__click-area"
+                      onClick={() => handleOpenReporterNotif(item.uid)}
+                    >
                       <div className="notif-item__top">
                         <div className="notif-item__ids">
-                          <span className="notif-item__code mono">{issue.issue_code}</span>
-                          {isMine ? (
-                            <span className="notif-item__tag notif-item__tag--mine">
-                              Assigned to You
-                            </span>
-                          ) : issue.assigned_to_id === null ? (
-                            <span className="notif-item__tag">Unassigned</span>
-                          ) : null}
+                          {!item.read && <span className="notif-item__unread-dot" aria-hidden="true" />}
+                          <span className="notif-item__code mono">{item.issue_code}</span>
+                          <StatusBadge status={item.status} />
                         </div>
                         <span className="notif-item__time mono">
                           <Clock size={11} aria-hidden="true" />
-                          <span>{formatTime(issue.created_at)}</span>
+                          <span>{formatTime(item.timestamp)}</span>
                         </span>
                       </div>
 
-                      <div className="notif-item__summary">{issue.title}</div>
+                      <div className="notif-item__summary">{item.title}</div>
 
                       <div className="notif-item__footer">
                         <span className="notif-item__facility">
-                          <Building2 size={12} aria-hidden="true" />
-                          <span>{issue.facility_name}</span>
+                          <UserCheck size={12} aria-hidden="true" />
+                          <span>Handled by {item.assigned_to_name}</span>
                         </span>
-
-                        {canAcknowledge && (
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => {
-                              setAckError('');
-                              setConfirmTarget(issue);
-                            }}
-                          >
-                            <CheckCircle2 size={13} aria-hidden="true" />
-                            <span>Acknowledge</span>
-                          </Button>
-                        )}
                       </div>
-                    </li>
-                  );
-                })}
+                    </button>
+                  </li>
+                ))}
               </ul>
             )}
           </div>
         </div>
       )}
 
-      <ConfirmDialog
-        isOpen={Boolean(confirmTarget)}
-        title="Confirm Acknowledgement"
-        confirmLabel="Acknowledge"
-        confirmVariant="primary"
-        loading={acknowledging}
-        error={ackError}
-        onDismissError={() => setAckError('')}
-        onCancel={() => {
-          setConfirmTarget(null);
-          setAckError('');
-        }}
-        onConfirm={handleConfirmAcknowledge}
-      >
-        Acknowledge <strong className="mono">{confirmTarget?.issue_code}</strong> (
-        <strong>{confirmTarget?.title}</strong>) from{' '}
-        <strong>{confirmTarget?.facility_name}</strong>?
-      </ConfirmDialog>
+      {isStaffMode && (
+        <ConfirmDialog
+          isOpen={Boolean(confirmTarget)}
+          title="Confirm Acknowledgement"
+          confirmLabel="Acknowledge"
+          confirmVariant="primary"
+          loading={acknowledging}
+          error={ackError}
+          onDismissError={() => setAckError('')}
+          onCancel={() => {
+            setConfirmTarget(null);
+            setAckError('');
+          }}
+          onConfirm={handleConfirmAcknowledge}
+        >
+          Acknowledge <strong className="mono">{confirmTarget?.issue_code}</strong> (
+          <strong>{confirmTarget?.title}</strong>) from{' '}
+          <strong>{confirmTarget?.facility_name}</strong>?
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

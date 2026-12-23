@@ -76,6 +76,17 @@
   border-color: var(--color-danger-hover);
 }
 
+.ui-btn__label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.ui-btn__label svg {
+  flex-shrink: 0;
+}
+
 .ui-btn__spinner {
   width: 14px;
   height: 14px;
