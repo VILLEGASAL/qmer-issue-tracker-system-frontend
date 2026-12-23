@@ -1,0 +1,123 @@
+.my-submissions-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.my-submissions-page__header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.my-submissions-page__title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.my-submissions-page__title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.my-submissions-page__heading {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  color: var(--color-navy-primary);
+}
+
+.my-submissions-page__count {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-default);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.my-submissions-page__subtext {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.my-submissions-page__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.my-submissions-error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.my-submissions-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.my-submissions-search {
+  position: relative;
+  flex: 1;
+  max-width: 440px;
+}
+
+.my-submissions-search__icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.my-submissions-search__input {
+  height: 36px;
+  padding-left: 34px;
+  font-size: var(--text-xs);
+}
+
+.my-submissions-status-select {
+  width: auto;
+  min-width: 170px;
+  height: 36px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  align-self: flex-start;
+}
+
+.my-submissions-loading {
+  padding: var(--space-5);
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+}
+
+.my-submissions-feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .my-submissions-page__header {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .my-submissions-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

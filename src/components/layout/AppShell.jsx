@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
+  Archive,
+  ClipboardList,
   LayoutDashboard,
   FilePlus2,
   ShieldCheck,
@@ -11,7 +13,6 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { useLiveStream } from '../../context/LiveStreamContext.jsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.jsx';
 import './AppShell.css';
 
@@ -23,9 +24,21 @@ const NAV_ITEMS = [
     roles: ['support', 'admin', 'super_admin'],
   },
   {
+    to: '/archived',
+    label: 'Archived Issues',
+    icon: Archive,
+    roles: ['support', 'admin', 'super_admin'],
+  },
+  {
     to: '/submit',
     label: 'Submit Issue',
     icon: FilePlus2,
+    roles: ['focal_person', 'trainer', 'support', 'admin'],
+  },
+  {
+    to: '/my-issues',
+    label: 'My Submissions',
+    icon: ClipboardList,
     roles: ['focal_person', 'trainer', 'support', 'admin'],
   },
   {
@@ -45,7 +58,9 @@ const NAV_ITEMS = [
 
 const ROUTE_TITLES = {
   '/dashboard': 'Support Dashboard',
-  '/submit': 'Facility Issue Portal',
+  '/archived': 'Archived Issues',
+  '/submit': 'Submit Issue',
+  '/my-issues': 'My Submissions',
   '/admin': 'Admin Account Management',
   '/admin/facilities': 'Facilities Management',
 };
@@ -60,17 +75,9 @@ const ROLE_LABELS = {
 
 export function AppShell() {
   const { user, logout } = useAuth();
-  const { connectionStatus } = useLiveStream();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const location = useLocation();
-
-  const wsLabel =
-    connectionStatus === 'connected'
-      ? 'Live'
-      : connectionStatus === 'reconnecting' || connectionStatus === 'connecting'
-        ? 'Reconnecting…'
-        : 'Offline';
   const pageTitle = ROUTE_TITLES[location.pathname] || 'QMER EMR Issue Tracker';
 
   const visibleNavItems = NAV_ITEMS.filter(
@@ -145,19 +152,10 @@ export function AppShell() {
         </nav>
 
         <div className="app-shell__sidebar-footer">
-          <div className="app-shell__session-slot">
-            <span className="app-shell__session-name">
-              {user?.full_name || user?.username || 'Signed In'}
-            </span>
-            <span className="app-shell__session-meta">
-              {user?.username ? `@${user.username}` : ''}
-            </span>
-          </div>
-
           <div className="app-shell__session-actions">
             <Link to="/change-password" className="app-shell__footer-btn">
               <KeyRound size={14} aria-hidden="true" />
-              <span>Password</span>
+              <span>Change Password</span>
             </Link>
             <button
               type="button"
@@ -187,18 +185,16 @@ export function AppShell() {
           </div>
 
           <div className="app-shell__topbar-right">
-            <span
-              className={`app-shell__ws-pill app-shell__ws-pill--${connectionStatus}`}
-              title={`Real-time connection: ${wsLabel}`}
-            >
-              <span className="app-shell__ws-dot" aria-hidden="true" />
-              <span>{wsLabel}</span>
-            </span>
-            {user?.role && (
-              <span className="app-shell__role-pill">
-                {ROLE_LABELS[user.role] || user.role}
+            <div className="app-shell__user-summary">
+              <span className="app-shell__user-name">
+                {user?.full_name || user?.username || 'Signed In'}
               </span>
-            )}
+              {user?.role && (
+                <span className="app-shell__user-role">
+                  {ROLE_LABELS[user.role] || user.role}
+                </span>
+              )}
+            </div>
           </div>
         </header>
 

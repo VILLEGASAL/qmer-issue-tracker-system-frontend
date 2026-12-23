@@ -4,13 +4,6 @@
   gap: var(--space-5);
 }
 
-.submit-page__grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-5);
-  align-items: start;
-}
-
 .submit-card {
   background-color: var(--color-bg-surface);
   border: 1px solid var(--color-border-default);
@@ -21,12 +14,24 @@
   gap: var(--space-4);
 }
 
+.submit-card--centered {
+  width: 100%;
+}
+
 .submit-card__header {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--color-border-default);
+}
+
+.submit-card__header--row {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 
 .submit-card__title {
@@ -50,7 +55,7 @@
 
 .submit-textarea {
   height: auto;
-  min-height: 112px;
+  min-height: 120px;
   padding-top: var(--space-2);
   padding-bottom: var(--space-2);
   resize: vertical;
@@ -62,74 +67,4 @@
   justify-content: flex-end;
   padding-top: var(--space-2);
   border-top: 1px solid var(--color-border-default);
-}
-
-/* Recent Submissions Panel */
-.submit-recent__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-border-default);
-}
-
-.recent-issue-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.recent-issue-item {
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-canvas);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.recent-issue-item__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.recent-issue-item__code {
-  font-size: var(--text-xs);
-  font-weight: 700;
-  color: var(--color-navy-primary);
-}
-
-.recent-issue-item__title {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-  line-height: 1.35;
-}
-
-.recent-issue-item__meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  font-size: 11px;
-  color: var(--color-text-muted);
-}
-
-.recent-issue-item__meta-piece {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-@media (min-width: 960px) {
-  .submit-page__grid {
-    grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
-  }
 }

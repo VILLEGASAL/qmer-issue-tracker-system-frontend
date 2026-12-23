@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { RefreshCw, Search, Volume2, VolumeX } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -31,25 +32,53 @@ const STATUS_LABELS = {
   done: 'Done (Resolved)',
 };
 
-function playAlertChime() {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
+let sharedAudioCtx = null;
 
-    [880, 1174.66].forEach((freq, idx) => {
+function getAudioContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx) {
+    sharedAudioCtx = new AudioCtx();
+  }
+  return sharedAudioCtx;
+}
+
+async function unlockAudioContext() {
+  try {
+    const ctx = getAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+  } catch {
+    // Ignore unlock failures before gesture
+  }
+}
+
+async function playAlertChime() {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+    if (ctx.state !== 'running') return;
+
+    const now = ctx.currentTime;
+    const notes = [880, 1174.66, 1318.51];
+
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.13;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
-      gain.gain.setValueAtTime(0.0001, now + idx * 0.14);
-      gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.14 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.24);
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.32, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now + idx * 0.14);
-      osc.stop(now + idx * 0.14 + 0.26);
+      osc.start(start);
+      osc.stop(start + 0.3);
     });
   } catch {
     // Ignore autoplay restrictions before user interaction
@@ -75,6 +104,7 @@ function computeStatsFromList(issueList) {
 
 export function DashboardPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { supportStaff, subscribeIssueEvents, subscribeReconnect } = useLiveStream();
 
   const [issues, setIssues] = useState([]);
@@ -90,8 +120,10 @@ export function DashboardPage() {
   const [loadError, setLoadError] = useState('');
   const [feedback, setFeedback] = useState(null);
 
+  const canOperate = user?.role === 'support' || user?.role === 'admin';
+
   // Filters
-  const [scopeFilter, setScopeFilter] = useState('all'); // 'all' | 'me' | 'unassigned'
+  const [scopeFilter, setScopeFilter] = useState(() => (canOperate ? 'me' : 'all')); // 'me' | 'all' | 'unassigned'
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -119,6 +151,19 @@ export function DashboardPage() {
       // Ignore storage errors
     }
   }, [soundEnabled]);
+
+  // Unlock browser Web Audio on the first user gesture so live WebSocket chimes can play
+  useEffect(() => {
+    const handleUnlock = () => {
+      unlockAudioContext();
+    };
+    window.addEventListener('pointerdown', handleUnlock, { passive: true });
+    window.addEventListener('keydown', handleUnlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+    };
+  }, []);
 
   const fetchDashboardData = useCallback(async (signal) => {
     setLoading(true);
@@ -181,9 +226,15 @@ export function DashboardPage() {
     };
   }, [subscribeIssueEvents, subscribeReconnect, fetchDashboardData]);
 
+  // Active (non-archived) issues only; Done issues live on /archived
+  const activeIssues = useMemo(
+    () => issues.filter((issue) => issue.status !== 'done'),
+    [issues]
+  );
+
   const filteredIssues = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return issues.filter((issue) => {
+    return activeIssues.filter((issue) => {
       if (scopeFilter === 'me' && String(issue.assigned_to_id) !== String(user?.id)) {
         return false;
       }
@@ -209,19 +260,17 @@ export function DashboardPage() {
       }
       return true;
     });
-  }, [issues, scopeFilter, statusFilter, searchQuery, user?.id]);
+  }, [activeIssues, scopeFilter, statusFilter, searchQuery, user?.id]);
 
   const assignedToMeCount = useMemo(
-    () => issues.filter((item) => String(item.assigned_to_id) === String(user?.id)).length,
-    [issues, user?.id]
+    () => activeIssues.filter((item) => String(item.assigned_to_id) === String(user?.id)).length,
+    [activeIssues, user?.id]
   );
 
   const unassignedCount = useMemo(
-    () => issues.filter((item) => item.assigned_to_id === null).length,
-    [issues]
+    () => activeIssues.filter((item) => item.assigned_to_id === null).length,
+    [activeIssues]
   );
-
-  const canOperate = user?.role === 'support' || user?.role === 'admin';
 
   function handleRequestStatusChange(issue, nextStatus) {
     setPendingAction({
@@ -265,10 +314,17 @@ export function DashboardPage() {
       setPendingAction(null);
       setFeedback({
         variant: 'success',
-        title: type === 'status' ? `${updated.issue_code} status updated` : `${updated.issue_code} reassigned`,
+        title:
+          type === 'status'
+            ? nextValue === 'done'
+              ? `${updated.issue_code} resolved & archived`
+              : `${updated.issue_code} status updated`
+            : `${updated.issue_code} reassigned`,
         message:
           type === 'status'
-            ? `Status changed to ${label}.`
+            ? nextValue === 'done'
+              ? 'Moved to Archived Issues automatically.'
+              : `Status changed to ${label}.`
             : `Assigned to ${label}.`,
       });
     } catch (err) {
@@ -302,7 +358,8 @@ export function DashboardPage() {
       {/* KPI Counter Strip */}
       <section className="dashboard-kpis" aria-label="Live issue counts">
         {KPI_CARDS.map((card) => {
-          const isSelected = statusFilter === card.key;
+          const isDoneCard = card.key === 'done';
+          const isSelected = !isDoneCard && statusFilter === card.key;
           return (
             <button
               key={card.key}
@@ -310,10 +367,19 @@ export function DashboardPage() {
               className={`kpi-card kpi-card--${card.modifier} ${
                 isSelected ? 'kpi-card--selected' : ''
               }`}
-              onClick={() => setStatusFilter((prev) => (prev === card.key ? 'all' : card.key))}
+              onClick={() => {
+                if (isDoneCard) {
+                  navigate('/archived');
+                } else {
+                  setStatusFilter((prev) => (prev === card.key ? 'all' : card.key));
+                }
+              }}
               aria-pressed={isSelected}
+              title={isDoneCard ? 'View Archived Issues' : `Filter by ${card.label}`}
             >
-              <span className="kpi-card__label">{card.label}</span>
+              <span className="kpi-card__label">
+                {isDoneCard ? 'Done (Archived)' : card.label}
+              </span>
               <span className="kpi-card__value mono">{stats[card.key] ?? 0}</span>
             </button>
           );
@@ -346,17 +412,6 @@ export function DashboardPage() {
       {/* Toolbar */}
       <div className="dashboard-toolbar">
         <div className="dashboard-scope-group" role="group" aria-label="Filter issue scope">
-          <button
-            type="button"
-            className={`dashboard-scope-btn ${
-              scopeFilter === 'all' ? 'dashboard-scope-btn--active' : ''
-            }`}
-            onClick={() => setScopeFilter('all')}
-          >
-            <span>All Issues</span>
-            <span className="dashboard-scope-btn__count mono">{issues.length}</span>
-          </button>
-
           {canOperate && (
             <button
               type="button"
@@ -369,6 +424,17 @@ export function DashboardPage() {
               <span className="dashboard-scope-btn__count mono">{assignedToMeCount}</span>
             </button>
           )}
+
+          <button
+            type="button"
+            className={`dashboard-scope-btn ${
+              scopeFilter === 'all' ? 'dashboard-scope-btn--active' : ''
+            }`}
+            onClick={() => setScopeFilter('all')}
+          >
+            <span>All Issues</span>
+            <span className="dashboard-scope-btn__count mono">{activeIssues.length}</span>
+          </button>
 
           <button
             type="button"
@@ -401,19 +467,24 @@ export function DashboardPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label="Filter by status"
           >
-            <option value="all">All Statuses</option>
+            <option value="all">All Active Statuses</option>
             <option value="pending">Pending</option>
             <option value="acknowledged">Acknowledged</option>
             <option value="currently_working">Currently Working</option>
             <option value="forwarded_to_programmers">Forwarded to Programmers</option>
-            <option value="done">Done</option>
           </select>
 
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => setSoundEnabled((prev) => !prev)}
-            title={soundEnabled ? 'Mute incoming concern chime' : 'Enable incoming concern chime'}
+            onClick={() => {
+              const nextEnabled = !soundEnabled;
+              setSoundEnabled(nextEnabled);
+              if (nextEnabled) {
+                playAlertChime();
+              }
+            }}
+            title={soundEnabled ? 'Mute incoming concern chime' : 'Enable and test incoming concern chime'}
           >
             {soundEnabled ? (
               <>
@@ -447,14 +518,14 @@ export function DashboardPage() {
         </div>
       ) : filteredIssues.length === 0 ? (
         <EmptyState
-          title={issues.length === 0 ? 'No concerns reported yet' : 'No matching concerns'}
+          title={activeIssues.length === 0 ? 'All caught up — no active concerns' : 'No matching concerns'}
           description={
-            issues.length === 0
-              ? 'New EMR concerns submitted by focal persons and trainers will appear here automatically in real time.'
+            activeIssues.length === 0
+              ? 'New EMR concerns submitted by focal persons and trainers will appear here automatically. Resolved concerns are stored in Archived Issues.'
               : 'Try adjusting your scope, status filter, or search query.'
           }
           action={
-            issues.length > 0 ? (
+            activeIssues.length > 0 ? (
               <Button variant="secondary" onClick={clearFilters}>
                 Clear Filters
               </Button>

@@ -9,7 +9,9 @@ import { ChangePasswordPage } from './pages/ChangePasswordPage.jsx';
 import { AdminFacilitiesPage } from './pages/AdminFacilitiesPage.jsx';
 import { AdminUsersPage } from './pages/AdminUsersPage.jsx';
 import { SubmitIssuePage } from './pages/SubmitIssuePage.jsx';
+import { MySubmissionsPage } from './pages/MySubmissionsPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
+import { ArchivedIssuesPage } from './pages/ArchivedIssuesPage.jsx';
 
 function HomeRedirect() {
   const { isAuthenticated, user } = useAuth();
@@ -41,12 +43,14 @@ export default function App() {
         >
           <Route element={<AppShell />}>
             <Route path="/submit" element={<SubmitIssuePage />} />
+            <Route path="/my-issues" element={<MySubmissionsPage />} />
           </Route>
         </Route>
 
         <Route element={<ProtectedRoute allowedRoles={['support', 'admin', 'super_admin']} />}>
           <Route element={<AppShell />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/archived" element={<ArchivedIssuesPage />} />
           </Route>
         </Route>
 

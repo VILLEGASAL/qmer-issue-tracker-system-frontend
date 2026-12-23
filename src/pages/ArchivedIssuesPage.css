@@ -1,0 +1,134 @@
+.archived-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.archived-page__header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.archived-page__title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.archived-page__title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.archived-page__heading {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  color: var(--color-navy-primary);
+}
+
+.archived-page__count {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-default);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.archived-page__subtext {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.archived-error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.archived-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.archived-search {
+  position: relative;
+  flex: 1;
+  max-width: 440px;
+}
+
+.archived-search__icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.archived-search__input {
+  height: 36px;
+  padding-left: 34px;
+  font-size: var(--text-xs);
+}
+
+.archived-date-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.archived-date-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.archived-date-picker__icon {
+  position: absolute;
+  left: 10px;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.archived-date-picker__input {
+  height: 36px;
+  padding-left: 32px;
+  font-size: var(--text-xs);
+  width: 170px;
+}
+
+.archived-loading {
+  padding: var(--space-5);
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+}
+
+.archived-feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .archived-page__header {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .archived-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
