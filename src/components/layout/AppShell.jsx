@@ -11,6 +11,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { useLiveStream } from '../../context/LiveStreamContext.jsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.jsx';
 import './AppShell.css';
 
@@ -59,9 +60,17 @@ const ROLE_LABELS = {
 
 export function AppShell() {
   const { user, logout } = useAuth();
+  const { connectionStatus } = useLiveStream();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const location = useLocation();
+
+  const wsLabel =
+    connectionStatus === 'connected'
+      ? 'Live'
+      : connectionStatus === 'reconnecting' || connectionStatus === 'connecting'
+        ? 'Reconnecting…'
+        : 'Offline';
   const pageTitle = ROUTE_TITLES[location.pathname] || 'QMER EMR Issue Tracker';
 
   const visibleNavItems = NAV_ITEMS.filter(
@@ -178,9 +187,12 @@ export function AppShell() {
           </div>
 
           <div className="app-shell__topbar-right">
-            <span className="app-shell__ws-pill" title="WebSocket live stream connects in Feature 3">
+            <span
+              className={`app-shell__ws-pill app-shell__ws-pill--${connectionStatus}`}
+              title={`Real-time connection: ${wsLabel}`}
+            >
               <span className="app-shell__ws-dot" aria-hidden="true" />
-              <span>Offline</span>
+              <span>{wsLabel}</span>
             </span>
             {user?.role && (
               <span className="app-shell__role-pill">

@@ -1,7 +1,9 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { getDefaultRouteForRole, useAuth } from './context/AuthContext.jsx';
+import { LiveStreamProvider } from './context/LiveStreamContext.jsx';
 import { ProtectedRoute } from './components/auth/ProtectedRoute.jsx';
 import { AppShell } from './components/layout/AppShell.jsx';
+import { OnlineStaffBar } from './components/live/OnlineStaffBar.jsx';
 import { Alert } from './components/ui/Alert.jsx';
 import { EmptyState } from './components/ui/EmptyState.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
@@ -9,6 +11,7 @@ import { RegisterPage } from './pages/RegisterPage.jsx';
 import { ChangePasswordPage } from './pages/ChangePasswordPage.jsx';
 import { AdminFacilitiesPage } from './pages/AdminFacilitiesPage.jsx';
 import { AdminUsersPage } from './pages/AdminUsersPage.jsx';
+import { SubmitIssuePage } from './pages/SubmitIssuePage.jsx';
 
 function MilestonePlaceholder({ title, subtitle }) {
   return (
@@ -37,60 +40,57 @@ function HomeRedirect() {
 
 export default function App() {
   return (
-    <Routes>
-      {/* Public Auth Routes */}
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
+    <LiveStreamProvider>
+      <Routes>
+        {/* Public Auth Routes */}
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
 
-      {/* Forced or Voluntary Password Change */}
-      <Route element={<ProtectedRoute allowMustChangePassword />}>
-        <Route path="/change-password" element={<ChangePasswordPage />} />
-      </Route>
-
-      {/* Protected Application Routes */}
-      <Route
-        element={<ProtectedRoute allowedRoles={['focal_person', 'trainer', 'support', 'admin']} />}
-      >
-        <Route element={<AppShell />}>
-          <Route
-            path="/submit"
-            element={
-              <MilestonePlaceholder
-                title="Facility Issue Submission Portal"
-                subtitle="Facility combobox, online support staff selector, and media uploader will be built in Features 3 and 4."
-              />
-            }
-          />
+        {/* Forced or Voluntary Password Change */}
+        <Route element={<ProtectedRoute allowMustChangePassword />}>
+          <Route path="/change-password" element={<ChangePasswordPage />} />
         </Route>
-      </Route>
 
-      <Route element={<ProtectedRoute allowedRoles={['support', 'admin', 'super_admin']} />}>
-        <Route element={<AppShell />}>
-          <Route
-            path="/dashboard"
-            element={
-              <MilestonePlaceholder
-                title="Always-On Support Dashboard"
-                subtitle="Live KPI counters, online staff presence, filters, and real-time issue feed will be built in Features 3, 5, 6, and 7."
-              />
-            }
-          />
+        {/* Protected Application Routes */}
+        <Route
+          element={<ProtectedRoute allowedRoles={['focal_person', 'trainer', 'support', 'admin']} />}
+        >
+          <Route element={<AppShell />}>
+            <Route path="/submit" element={<SubmitIssuePage />} />
+          </Route>
         </Route>
-      </Route>
 
-      <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin']} />}>
-        <Route element={<AppShell />}>
-          <Route path="/admin" element={<AdminUsersPage />} />
+        <Route element={<ProtectedRoute allowedRoles={['support', 'admin', 'super_admin']} />}>
+          <Route element={<AppShell />}>
+            <Route
+              path="/dashboard"
+              element={
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                  <OnlineStaffBar />
+                  <MilestonePlaceholder
+                    title="Always-On Support Dashboard"
+                    subtitle="Live KPI counters, filters, real-time issue feed, and alert banner will be built next."
+                  />
+                </div>
+              }
+            />
+          </Route>
         </Route>
-      </Route>
 
-      <Route element={<ProtectedRoute allowedRoles={['super_admin']} />}>
-        <Route element={<AppShell />}>
-          <Route path="/admin/facilities" element={<AdminFacilitiesPage />} />
+        <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin']} />}>
+          <Route element={<AppShell />}>
+            <Route path="/admin" element={<AdminUsersPage />} />
+          </Route>
         </Route>
-      </Route>
 
-      <Route path="*" element={<HomeRedirect />} />
-    </Routes>
+        <Route element={<ProtectedRoute allowedRoles={['super_admin']} />}>
+          <Route element={<AppShell />}>
+            <Route path="/admin/facilities" element={<AdminFacilitiesPage />} />
+          </Route>
+        </Route>
+
+        <Route path="*" element={<HomeRedirect />} />
+      </Routes>
+    </LiveStreamProvider>
   );
 }

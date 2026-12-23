@@ -273,6 +273,28 @@
   background-color: var(--color-text-muted);
 }
 
+.app-shell__ws-pill--connected {
+  background-color: var(--color-success-bg);
+  border-color: var(--color-success-border);
+  color: var(--color-teal-deep);
+}
+
+.app-shell__ws-pill--connected .app-shell__ws-dot {
+  background-color: var(--color-teal-accent);
+}
+
+.app-shell__ws-pill--connecting,
+.app-shell__ws-pill--reconnecting {
+  background-color: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning);
+}
+
+.app-shell__ws-pill--connecting .app-shell__ws-dot,
+.app-shell__ws-pill--reconnecting .app-shell__ws-dot {
+  background-color: var(--color-warning);
+}
+
 .app-shell__role-pill {
   padding: 4px 10px;
   border-radius: var(--radius-sm);
