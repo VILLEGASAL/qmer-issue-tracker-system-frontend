@@ -5,6 +5,7 @@ import { getDefaultRouteForRole, useAuth } from '../context/AuthContext.jsx';
 import { AuthLayout } from '../components/layout/AuthLayout.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
 import { Button } from '../components/ui/Button.jsx';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.jsx';
 
 export function ChangePasswordPage() {
   const { user, changePassword, logout } = useAuth();
@@ -17,10 +18,12 @@ export function ChangePasswordPage() {
 
   const [errorMessage, setErrorMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [confirmUpdateOpen, setConfirmUpdateOpen] = useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
 
   const isForced = Boolean(user?.must_change_password);
 
-  async function handleSubmit(event) {
+  function handleSubmit(event) {
     event.preventDefault();
     setErrorMessage('');
 
@@ -44,7 +47,12 @@ export function ChangePasswordPage() {
       return;
     }
 
+    setConfirmUpdateOpen(true);
+  }
+
+  async function handleConfirmUpdate() {
     setSubmitting(true);
+    setErrorMessage('');
     try {
       const updatedUser = await changePassword({
         current_password: currentPassword,
@@ -53,8 +61,10 @@ export function ChangePasswordPage() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setConfirmUpdateOpen(false);
       navigate(getDefaultRouteForRole(updatedUser.role), { replace: true });
     } catch (err) {
+      setConfirmUpdateOpen(false);
       setErrorMessage(err.message || 'Could not update password. Please verify your current password.');
     } finally {
       setSubmitting(false);
@@ -72,7 +82,7 @@ export function ChangePasswordPage() {
       footer={
         <button
           type="button"
-          onClick={logout}
+          onClick={() => setConfirmSignOutOpen(true)}
           style={{
             background: 'none',
             border: 'none',
@@ -179,6 +189,43 @@ export function ChangePasswordPage() {
           )}
         </div>
       </form>
+
+      <ConfirmDialog
+        isOpen={confirmUpdateOpen}
+        title="Confirm Password Update"
+        confirmLabel="Update Password"
+        confirmVariant="primary"
+        loading={submitting}
+        onCancel={() => setConfirmUpdateOpen(false)}
+        onConfirm={handleConfirmUpdate}
+      >
+        Are you sure you want to update the password for{' '}
+        <strong className="mono">@{user?.username}</strong>? You will use this new password on
+        future sign-ins.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        isOpen={confirmSignOutOpen}
+        title="Sign out"
+        confirmLabel="Sign Out"
+        confirmVariant="danger"
+        onCancel={() => setConfirmSignOutOpen(false)}
+        onConfirm={() => {
+          setConfirmSignOutOpen(false);
+          logout();
+        }}
+      >
+        Are you sure you want to sign out of your QMeR account
+        {user?.username ? (
+          <>
+            {' '}
+            (<span className="mono">@{user.username}</span>)
+          </>
+        ) : (
+          ''
+        )}
+        ?
+      </ConfirmDialog>
     </AuthLayout>
   );
 }

@@ -3,6 +3,7 @@ import { Building2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { ApiError, api } from '../api/client.js';
 import { Alert } from '../components/ui/Alert.jsx';
 import { Button } from '../components/ui/Button.jsx';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.jsx';
 import { Modal } from '../components/ui/Modal.jsx';
@@ -30,6 +31,7 @@ export function AdminFacilitiesPage() {
 
   // Add / Edit modal state
   const [editorOpen, setEditorOpen] = useState(false);
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [editingFacility, setEditingFacility] = useState(null);
   const [facilityNameInput, setFacilityNameInput] = useState('');
   const [facilityActiveInput, setFacilityActiveInput] = useState(true);
@@ -95,11 +97,12 @@ export function AdminFacilitiesPage() {
   function closeEditorModal() {
     if (saving) return;
     setEditorOpen(false);
+    setConfirmSaveOpen(false);
     setEditingFacility(null);
     setEditorError('');
   }
 
-  async function handleSaveFacility(event) {
+  function handleSaveFacility(event) {
     event.preventDefault();
     setEditorError('');
 
@@ -108,8 +111,18 @@ export function AdminFacilitiesPage() {
       setEditorError('Facility name is required.');
       return;
     }
+    if (trimmedName.length < 2 || trimmedName.length > 255) {
+      setEditorError('Facility name must be between 2 and 255 characters.');
+      return;
+    }
 
+    setConfirmSaveOpen(true);
+  }
+
+  async function handleConfirmSaveFacility() {
+    const trimmedName = facilityNameInput.trim();
     setSaving(true);
+    setEditorError('');
     try {
       if (editingFacility) {
         const updated = await api.patch(`/api/v1/admin/facilities/${editingFacility.id}`, {
@@ -140,9 +153,11 @@ export function AdminFacilitiesPage() {
           message: `"${created.facility_name}" has been added to the directory.`,
         });
       }
+      setConfirmSaveOpen(false);
       setEditorOpen(false);
       setEditingFacility(null);
     } catch (err) {
+      setConfirmSaveOpen(false);
       setEditorError(err.message || 'Could not save facility.');
     } finally {
       setSaving(false);
@@ -419,7 +434,7 @@ export function AdminFacilitiesPage() {
 
       {/* Create / Edit Modal */}
       <Modal
-        isOpen={editorOpen}
+        isOpen={editorOpen && !confirmSaveOpen}
         title={editingFacility ? 'Edit Facility' : 'Add Facility'}
         onClose={closeEditorModal}
         footer={
@@ -474,6 +489,29 @@ export function AdminFacilitiesPage() {
           </label>
         </form>
       </Modal>
+
+      {/* Confirm Create / Edit Facility */}
+      <ConfirmDialog
+        isOpen={confirmSaveOpen}
+        title={editingFacility ? 'Confirm Facility Update' : 'Confirm New Facility'}
+        confirmLabel={editingFacility ? 'Save Changes' : 'Create Facility'}
+        confirmVariant="primary"
+        loading={saving}
+        onCancel={() => setConfirmSaveOpen(false)}
+        onConfirm={handleConfirmSaveFacility}
+      >
+        {editingFacility ? (
+          <>
+            Save changes to <strong>{facilityNameInput.trim()}</strong> with status{' '}
+            <strong>{facilityActiveInput ? 'Active' : 'Inactive'}</strong>?
+          </>
+        ) : (
+          <>
+            Add <strong>{facilityNameInput.trim()}</strong> to the official facilities directory as{' '}
+            <strong>{facilityActiveInput ? 'Active' : 'Inactive'}</strong>?
+          </>
+        )}
+      </ConfirmDialog>
 
       {/* Delete Confirmation Modal */}
       <Modal

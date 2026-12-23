@@ -11,6 +11,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { ConfirmDialog } from '../ui/ConfirmDialog.jsx';
 import './AppShell.css';
 
 const NAV_ITEMS = [
@@ -59,6 +60,7 @@ const ROLE_LABELS = {
 export function AppShell() {
   const { user, logout } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const location = useLocation();
   const pageTitle = ROUTE_TITLES[location.pathname] || 'QMER EMR Issue Tracker';
 
@@ -148,7 +150,11 @@ export function AppShell() {
               <KeyRound size={14} aria-hidden="true" />
               <span>Password</span>
             </Link>
-            <button type="button" onClick={logout} className="app-shell__footer-btn">
+            <button
+              type="button"
+              onClick={() => setConfirmSignOutOpen(true)}
+              className="app-shell__footer-btn"
+            >
               <LogOut size={14} aria-hidden="true" />
               <span>Sign out</span>
             </button>
@@ -188,6 +194,30 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmSignOutOpen}
+        title="Sign out"
+        confirmLabel="Sign Out"
+        confirmVariant="danger"
+        onCancel={() => setConfirmSignOutOpen(false)}
+        onConfirm={() => {
+          setConfirmSignOutOpen(false);
+          setDrawerOpen(false);
+          logout();
+        }}
+      >
+        Are you sure you want to sign out of your QMeR account
+        {user?.username ? (
+          <>
+            {' '}
+            (<span className="mono">@{user.username}</span>)
+          </>
+        ) : (
+          ''
+        )}
+        ?
+      </ConfirmDialog>
     </div>
   );
 }

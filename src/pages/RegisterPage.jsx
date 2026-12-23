@@ -6,6 +6,7 @@ import { getDefaultRouteForRole, useAuth } from '../context/AuthContext.jsx';
 import { AuthLayout } from '../components/layout/AuthLayout.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
 import { Button } from '../components/ui/Button.jsx';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.jsx';
 
 export function RegisterPage() {
   const { register, isAuthenticated, user } = useAuth();
@@ -26,6 +27,7 @@ export function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [confirmRegisterOpen, setConfirmRegisterOpen] = useState(false);
   const [registeredAccount, setRegisteredAccount] = useState(null);
 
   const loadFacilities = useCallback((signal) => {
@@ -99,7 +101,7 @@ export function RegisterPage() {
     return errors;
   }
 
-  async function handleSubmit(event) {
+  function handleSubmit(event) {
     event.preventDefault();
     setSubmitError('');
 
@@ -109,7 +111,12 @@ export function RegisterPage() {
       return;
     }
 
+    setConfirmRegisterOpen(true);
+  }
+
+  async function handleConfirmRegister() {
     setSubmitting(true);
+    setSubmitError('');
     try {
       const payload = {
         first_name: firstName,
@@ -124,11 +131,13 @@ export function RegisterPage() {
       const created = await register(payload);
       setPassword('');
       setConfirmPassword('');
+      setConfirmRegisterOpen(false);
       setRegisteredAccount({
         username: created?.username || username.trim().toLowerCase(),
         fullName: created?.full_name || `${firstName.trim()} ${lastName.trim()}`,
       });
     } catch (err) {
+      setConfirmRegisterOpen(false);
       setSubmitError(err.message || 'Registration failed. Please check your details and try again.');
     } finally {
       setSubmitting(false);
@@ -360,6 +369,26 @@ export function RegisterPage() {
           </span>
         </div>
       </form>
+
+      <ConfirmDialog
+        isOpen={confirmRegisterOpen}
+        title="Confirm Account Registration"
+        confirmLabel="Create Account"
+        confirmVariant="primary"
+        loading={submitting}
+        onCancel={() => setConfirmRegisterOpen(false)}
+        onConfirm={handleConfirmRegister}
+      >
+        Submit focal person registration for{' '}
+        <strong>
+          {[firstName.trim(), middleName.trim(), lastName.trim()].filter(Boolean).join(' ')}
+        </strong>{' '}
+        (<span className="mono">@{username.trim().toLowerCase()}</span>) under{' '}
+        <strong>
+          {facilities.find((f) => f.id === selectedFacility)?.facility_name || 'selected facility'}
+        </strong>
+        ? Your account will require administrator activation before signing in.
+      </ConfirmDialog>
     </AuthLayout>
   );
 }

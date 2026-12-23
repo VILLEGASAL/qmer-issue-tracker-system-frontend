@@ -16,6 +16,7 @@ import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
 import { Button } from '../components/ui/Button.jsx';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.jsx';
 import { Modal } from '../components/ui/Modal.jsx';
@@ -83,6 +84,7 @@ export function AdminUsersPage() {
 
   // Create Staff modal state
   const [createOpen, setCreateOpen] = useState(false);
+  const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState(INITIAL_CREATE_FORM);
   const [showCreatePassword, setShowCreatePassword] = useState(false);
   const [createFieldErrors, setCreateFieldErrors] = useState({});
@@ -212,6 +214,7 @@ export function AdminUsersPage() {
   function closeCreateModal() {
     if (creating) return;
     setCreateOpen(false);
+    setConfirmCreateOpen(false);
     setCreateForm(INITIAL_CREATE_FORM);
     setShowCreatePassword(false);
     setCreateFieldErrors({});
@@ -246,7 +249,7 @@ export function AdminUsersPage() {
     return errors;
   }
 
-  async function handleCreateStaff(event) {
+  function handleCreateStaff(event) {
     event.preventDefault();
     setCreateError('');
 
@@ -254,7 +257,12 @@ export function AdminUsersPage() {
     setCreateFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
+    setConfirmCreateOpen(true);
+  }
+
+  async function handleConfirmCreateStaff() {
     setCreating(true);
+    setCreateError('');
     try {
       const payload = {
         first_name: createForm.first_name.trim(),
@@ -269,6 +277,7 @@ export function AdminUsersPage() {
       setUsers((prev) => [created, ...prev]);
       setCreateForm(INITIAL_CREATE_FORM);
       setShowCreatePassword(false);
+      setConfirmCreateOpen(false);
       setCreateOpen(false);
       setActiveTab('qmer_staff');
       setFeedback({
@@ -277,6 +286,7 @@ export function AdminUsersPage() {
         message: `${getDisplayName(created)} (@${created.username}) is active and ready to sign in.`,
       });
     } catch (err) {
+      setConfirmCreateOpen(false);
       setCreateError(err.message || 'Could not create staff account.');
     } finally {
       setCreating(false);
@@ -770,7 +780,7 @@ export function AdminUsersPage() {
 
       {/* Create Staff Account Modal */}
       <Modal
-        isOpen={createOpen}
+        isOpen={createOpen && !confirmCreateOpen}
         title="Add Staff Account"
         onClose={closeCreateModal}
         footer={
@@ -930,6 +940,25 @@ export function AdminUsersPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Confirm Create Staff Account */}
+      <ConfirmDialog
+        isOpen={confirmCreateOpen}
+        title="Confirm Staff Account Creation"
+        confirmLabel="Create Account"
+        confirmVariant="primary"
+        loading={creating}
+        onCancel={() => setConfirmCreateOpen(false)}
+        onConfirm={handleConfirmCreateStaff}
+      >
+        Create active <strong>{ROLE_LABELS[createForm.role] || createForm.role}</strong> account for{' '}
+        <strong>
+          {[createForm.first_name.trim(), createForm.middle_name.trim(), createForm.last_name.trim()]
+            .filter(Boolean)
+            .join(' ')}
+        </strong>{' '}
+        (<span className="mono">@{createForm.username.trim().toLowerCase()}</span>)?
+      </ConfirmDialog>
 
       {/* Confirm Activate / Deactivate Modal */}
       <Modal
