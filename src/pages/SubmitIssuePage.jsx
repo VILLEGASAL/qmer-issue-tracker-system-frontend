@@ -288,7 +288,7 @@ export function SubmitIssuePage() {
                   placeholder="Your full name"
                   value={senderName}
                   onChange={(e) => setSenderName(e.target.value)}
-                  disabled={submitting}
+                  disabled
                 />
                 {fieldErrors.senderName && (
                   <span className="form-error">{fieldErrors.senderName}</span>

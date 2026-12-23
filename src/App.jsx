@@ -3,29 +3,13 @@ import { getDefaultRouteForRole, useAuth } from './context/AuthContext.jsx';
 import { LiveStreamProvider } from './context/LiveStreamContext.jsx';
 import { ProtectedRoute } from './components/auth/ProtectedRoute.jsx';
 import { AppShell } from './components/layout/AppShell.jsx';
-import { OnlineStaffBar } from './components/live/OnlineStaffBar.jsx';
-import { Alert } from './components/ui/Alert.jsx';
-import { EmptyState } from './components/ui/EmptyState.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { RegisterPage } from './pages/RegisterPage.jsx';
 import { ChangePasswordPage } from './pages/ChangePasswordPage.jsx';
 import { AdminFacilitiesPage } from './pages/AdminFacilitiesPage.jsx';
 import { AdminUsersPage } from './pages/AdminUsersPage.jsx';
 import { SubmitIssuePage } from './pages/SubmitIssuePage.jsx';
-
-function MilestonePlaceholder({ title, subtitle }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      <Alert variant="info" title={title}>
-        {subtitle}
-      </Alert>
-      <EmptyState
-        title="Next milestone ready"
-        description="Authentication and role guards are active. This view will be populated in the upcoming milestone."
-      />
-    </div>
-  );
-}
+import { DashboardPage } from './pages/DashboardPage.jsx';
 
 function HomeRedirect() {
   const { isAuthenticated, user } = useAuth();
@@ -62,18 +46,7 @@ export default function App() {
 
         <Route element={<ProtectedRoute allowedRoles={['support', 'admin', 'super_admin']} />}>
           <Route element={<AppShell />}>
-            <Route
-              path="/dashboard"
-              element={
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                  <OnlineStaffBar />
-                  <MilestonePlaceholder
-                    title="Always-On Support Dashboard"
-                    subtitle="Live KPI counters, filters, real-time issue feed, and alert banner will be built next."
-                  />
-                </div>
-              }
-            />
+            <Route path="/dashboard" element={<DashboardPage />} />
           </Route>
         </Route>
 
