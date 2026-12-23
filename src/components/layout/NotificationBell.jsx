@@ -12,7 +12,7 @@ import { StatusBadge } from '../ui/StatusBadge.jsx';
 import './NotificationBell.css';
 
 const STAFF_BELL_ROLES = new Set(['support', 'admin', 'super_admin']);
-const REPORTER_BELL_ROLES = new Set(['focal_person', 'trainer']);
+const REPORTER_BELL_ROLES = new Set(['focal_person']);
 const MAX_REPORTER_NOTIFICATIONS = 30;
 
 function formatTime(isoString) {

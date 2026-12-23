@@ -26,14 +26,12 @@ const ROLE_LABELS = {
   super_admin: 'Super Admin',
   admin: 'Admin',
   support: 'Support Staff',
-  trainer: 'Trainer',
   focal_person: 'Focal Person',
 };
 
 const STAFF_ROLE_OPTIONS = [
   { value: 'all', label: 'All Staff Roles' },
   { value: 'support', label: 'Support Staff' },
-  { value: 'trainer', label: 'Trainer' },
   { value: 'admin', label: 'Admin' },
   { value: 'super_admin', label: 'Super Admin' },
 ];
@@ -243,7 +241,7 @@ export function AdminUsersPage() {
     } else if (createForm.password.length < 8 || createForm.password.length > 128) {
       errors.password = 'Password must be between 8 and 128 characters.';
     }
-    if (!['support', 'trainer', 'admin'].includes(createForm.role)) {
+    if (!['support', 'admin'].includes(createForm.role)) {
       errors.role = 'Please select a valid staff role.';
     }
     return errors;
@@ -548,7 +546,7 @@ export function AdminUsersPage() {
             tabBaseList.length === 0
               ? isFocalTab
                 ? 'Hospital and RHU focal persons will appear here once they register an account.'
-                : 'Add support staff, trainers, or admin accounts to manage EMR issues.'
+                : 'Add support staff or admin accounts to manage EMR issues.'
               : 'Try adjusting your search query or filters.'
           }
           action={
@@ -896,7 +894,6 @@ export function AdminUsersPage() {
                 disabled={creating}
               >
                 <option value="support">Support Staff</option>
-                <option value="trainer">Trainer</option>
                 <option value="admin">Admin</option>
               </select>
               {createFieldErrors.role && (

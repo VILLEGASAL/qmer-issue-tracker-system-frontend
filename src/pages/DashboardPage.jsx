@@ -523,7 +523,7 @@ export function DashboardPage() {
           }
           description={
             activeIssues.length === 0
-              ? 'New EMR concerns submitted by focal persons and trainers will appear here automatically. Resolved concerns are stored in Archived Issues.'
+              ? 'New EMR concerns submitted by focal persons will appear here automatically. Resolved concerns are stored in Archived Issues.'
               : 'Try adjusting your scope, status filter, or search query.'
           }
           action={
