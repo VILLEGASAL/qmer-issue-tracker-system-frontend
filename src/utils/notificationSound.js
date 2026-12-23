@@ -1,22 +1,22 @@
-let sharedAudioCtx = null;
+const SOUND_FILE_URL = '/notification_sound.wav';
+
+let sharedAudio = null;
+let audioUnlocked = false;
 const unlockListeners = new Set();
 
-function getAudioContext() {
+function getAudioElement() {
   if (typeof window === 'undefined') return null;
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return null;
-  if (!sharedAudioCtx) {
-    sharedAudioCtx = new AudioCtx();
-    sharedAudioCtx.addEventListener?.('statechange', notifyListeners);
+  if (!sharedAudio) {
+    sharedAudio = new Audio(SOUND_FILE_URL);
+    sharedAudio.preload = 'auto';
   }
-  return sharedAudioCtx;
+  return sharedAudio;
 }
 
 function notifyListeners() {
-  const unlocked = isAudioUnlocked();
   unlockListeners.forEach((cb) => {
     try {
-      cb(unlocked);
+      cb(audioUnlocked);
     } catch {
       // Ignore listener errors
     }
@@ -24,7 +24,7 @@ function notifyListeners() {
 }
 
 export function isAudioUnlocked() {
-  return Boolean(sharedAudioCtx && sharedAudioCtx.state === 'running');
+  return audioUnlocked;
 }
 
 export function subscribeAudioUnlock(listener) {
@@ -35,18 +35,22 @@ export function subscribeAudioUnlock(listener) {
 }
 
 export async function unlockAudioContext() {
+  if (audioUnlocked) return true;
   try {
-    const ctx = getAudioContext();
-    if (!ctx) return false;
-    if (ctx.state === 'suspended') {
-      // Guard against browsers where resume() hangs without a user gesture
-      await Promise.race([
-        ctx.resume(),
-        new Promise((resolve) => window.setTimeout(resolve, 250)),
-      ]);
-    }
+    const audio = getAudioElement();
+    if (!audio) return false;
+
+    const prevMuted = audio.muted;
+    audio.muted = true;
+    audio.currentTime = 0;
+    await audio.play();
+    audio.pause();
+    audio.currentTime = 0;
+    audio.muted = prevMuted;
+
+    audioUnlocked = true;
     notifyListeners();
-    return ctx.state === 'running';
+    return true;
   } catch {
     return false;
   }
@@ -54,44 +58,31 @@ export async function unlockAudioContext() {
 
 export async function playAlertChime() {
   try {
-    const ctx = getAudioContext();
-    if (!ctx) return false;
-    if (ctx.state === 'suspended') {
-      await unlockAudioContext();
-    }
-    if (ctx.state !== 'running') {
+    const audio = getAudioElement();
+    if (!audio) return false;
+
+    audio.muted = false;
+    audio.currentTime = 0;
+    await audio.play();
+
+    if (!audioUnlocked) {
+      audioUnlocked = true;
       notifyListeners();
-      return false;
     }
-
-    const now = ctx.currentTime;
-    const notes = [880, 1174.66, 1318.51];
-
-    notes.forEach((freq, idx) => {
-      const start = now + idx * 0.13;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.38, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.32);
-    });
     return true;
   } catch {
+    audioUnlocked = false;
+    notifyListeners();
     return false;
   }
 }
 
-// Attach global user-gesture unlock listeners immediately on app boot
-// so clicking "Sign In" on /login already unlocks Web Audio for /dashboard.
+// Unlock audio automatically on the first user gesture (e.g., clicking Sign In on /login)
 if (typeof window !== 'undefined') {
   const handleFirstGesture = () => {
-    unlockAudioContext();
+    if (!audioUnlocked) {
+      unlockAudioContext();
+    }
   };
   window.addEventListener('pointerdown', handleFirstGesture, { passive: true, capture: true });
   window.addEventListener('keydown', handleFirstGesture, { passive: true, capture: true });
