@@ -113,6 +113,15 @@ export async function apiRequest(path, options = {}) {
     if (response.status === 401 && auth && typeof unauthorizedHandler === 'function') {
       unauthorizedHandler();
     }
+    if (response.status === 429) {
+      const retryAfter = response.headers.get('retry-after');
+      const fallbackMsg = retryAfter
+        ? `Too many requests. Please wait ${retryAfter} seconds and try again.`
+        : 'Too many requests. Please slow down and try again shortly.';
+      const serverMsg =
+        data && typeof data.detail === 'string' && data.detail.trim() ? data.detail : fallbackMsg;
+      throw new ApiError(serverMsg, 429, data);
+    }
     throw new ApiError(extractErrorMessage(data, response.status), response.status, data);
   }
 
