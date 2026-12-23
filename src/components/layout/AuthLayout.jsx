@@ -6,7 +6,36 @@ export function AuthLayout({
   children,
   footer,
   layout = 'single',
+  size = 'md',
 }) {
+  if (layout === 'crest') {
+    return (
+      <div className="auth-layout auth-layout--crest">
+        <div className={`auth-crest-card auth-crest-card--${size}`}>
+          <div className="auth-crest-card__emblem-wrap">
+            <img
+              src="/qmer-logo.png"
+              alt="Province of Leyte — QMeR Quick Medical Record System"
+              className="auth-crest-card__logo"
+            />
+          </div>
+
+          <div className="auth-card__body auth-crest-card__body">
+            <div className="auth-crest-card__heading">
+              <span className="auth-crest-card__brand-tag">QMeR · System Support</span>
+              <h1 className="auth-card__title">{title}</h1>
+              {subtitle && <p className="auth-card__subtitle">{subtitle}</p>}
+            </div>
+
+            {children}
+          </div>
+
+          {footer && <footer className="auth-card__footer">{footer}</footer>}
+        </div>
+      </div>
+    );
+  }
+
   if (layout === 'split') {
     return (
       <div className="auth-layout">

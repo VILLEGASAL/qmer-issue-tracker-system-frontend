@@ -77,7 +77,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout
-      layout="split"
+      layout="crest"
       title="Sign in"
       subtitle="Enter your account credentials to continue."
       footer={

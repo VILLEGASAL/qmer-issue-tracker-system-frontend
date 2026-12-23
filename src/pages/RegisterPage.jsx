@@ -147,7 +147,8 @@ export function RegisterPage() {
   if (registeredAccount) {
     return (
       <AuthLayout
-        layout="split"
+        layout="crest"
+        size="md"
         title="Registration Submitted"
         subtitle="Your focal person account is awaiting administrator whitelisting."
         footer={
@@ -175,7 +176,8 @@ export function RegisterPage() {
 
   return (
     <AuthLayout
-      layout="split"
+      layout="crest"
+      size="lg"
       title="Register Focal Person"
       subtitle="Create a health facility focal person account to report EMR concerns."
       footer={
