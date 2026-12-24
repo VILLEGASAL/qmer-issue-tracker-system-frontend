@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Archive,
   ClipboardList,
+  Download,
   LayoutDashboard,
   FilePlus2,
   ShieldCheck,
@@ -13,6 +14,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { promptInstallApp, subscribeInstallPrompt } from '../../utils/pwa.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.jsx';
 import { NotificationBell } from './NotificationBell.jsx';
 import './AppShell.css';
@@ -77,8 +79,11 @@ export function AppShell() {
   const { user, logout } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [canInstallApp, setCanInstallApp] = useState(false);
   const location = useLocation();
   const pageTitle = ROUTE_TITLES[location.pathname] || 'QMER EMR Issue Tracker';
+
+  useEffect(() => subscribeInstallPrompt(setCanInstallApp), []);
 
   const visibleNavItems = NAV_ITEMS.filter(
     (item) => !user || item.roles.includes(user.role)
@@ -153,6 +158,16 @@ export function AppShell() {
 
         <div className="app-shell__sidebar-footer">
           <div className="app-shell__session-actions">
+            {canInstallApp && (
+              <button
+                type="button"
+                className="app-shell__footer-btn"
+                onClick={() => promptInstallApp()}
+              >
+                <Download size={14} aria-hidden="true" />
+                <span>Install App</span>
+              </button>
+            )}
             <Link to="/change-password" className="app-shell__footer-btn">
               <KeyRound size={14} aria-hidden="true" />
               <span>Change Password</span>

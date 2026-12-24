@@ -5,8 +5,11 @@ import './styles/tokens.css';
 import './styles/global.css';
 import './styles/forms.css';
 import './utils/notificationSound.js';
+import { registerServiceWorker } from './utils/pwa.js';
 import { AuthProvider } from './context/AuthContext.jsx';
 import App from './App.jsx';
+
+registerServiceWorker();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
