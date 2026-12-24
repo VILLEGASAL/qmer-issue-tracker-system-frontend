@@ -1,28 +1,48 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardList, Send } from 'lucide-react';
+import {
+  Building2,
+  Check,
+  ClipboardList,
+  Lightbulb,
+  Send,
+  Sparkles,
+  UserCheck,
+} from 'lucide-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLiveStream } from '../context/LiveStreamContext.jsx';
-import { OnlineStaffBar } from '../components/live/OnlineStaffBar.jsx';
 import { MediaUploader } from '../components/issues/MediaUploader.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog.jsx';
 import './SubmitIssuePage.css';
 
+function getInitials(name, username) {
+  const source = (name || username || '?').trim();
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
 export function SubmitIssuePage() {
   const { user } = useAuth();
-  const { supportStaff } = useLiveStream();
+  const { supportStaff, onlineCount } = useLiveStream();
 
-  // Official facilities dropdown
+  // Official facilities dropdown (used when non-focal staff/admin submits)
   const [facilities, setFacilities] = useState([]);
   const [facilitiesLoading, setFacilitiesLoading] = useState(true);
   const [facilitiesError, setFacilitiesError] = useState('');
 
   // Form state
-  const [senderName, setSenderName] = useState(() => user?.full_name || user?.username || '');
-  const [facilityName, setFacilityName] = useState(() => user?.facility_name || '');
+  const [senderName, setSenderName] = useState(() =>
+    (user?.full_name || user?.username || '').toUpperCase()
+  );
+  const [facilityName, setFacilityName] = useState(() =>
+    (user?.facility_name || '').toUpperCase()
+  );
   const [assignedToId, setAssignedToId] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -36,10 +56,10 @@ export function SubmitIssuePage() {
 
   useEffect(() => {
     if (user?.full_name && !senderName) {
-      setSenderName(user.full_name);
+      setSenderName(user.full_name.toUpperCase());
     }
     if (user?.facility_name && !facilityName) {
-      setFacilityName(user.facility_name);
+      setFacilityName(user.facility_name.toUpperCase());
     }
   }, [user, senderName, facilityName]);
 
@@ -67,6 +87,15 @@ export function SubmitIssuePage() {
     return () => controller.abort();
   }, [loadFacilities]);
 
+  const sortedSupportStaff = useMemo(() => {
+    return [...supportStaff].sort((a, b) => {
+      if (a.is_online !== b.is_online) return a.is_online ? -1 : 1;
+      const nameA = (a.full_name || a.username || '').toLowerCase();
+      const nameB = (b.full_name || b.username || '').toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+  }, [supportStaff]);
+
   function validateForm() {
     const errors = {};
     if (!senderName.trim()) {
@@ -79,7 +108,7 @@ export function SubmitIssuePage() {
       errors.title = 'Please enter a short summary (at least 3 characters).';
     }
     if (!description.trim() || description.trim().length < 5) {
-      errors.description = 'Please describe the concern in detail (at least 5 characters).';
+      errors.description = 'Please describe what happened (at least 5 characters).';
     }
     return errors;
   }
@@ -97,7 +126,7 @@ export function SubmitIssuePage() {
 
   async function handleConfirmSubmit() {
     setSubmitting(true);
-    setSubmitStatusText('Submitting concern...');
+    setSubmitStatusText('Sending your concern...');
 
     try {
       const createdIssue = await api.post('/api/v1/issues', {
@@ -122,7 +151,7 @@ export function SubmitIssuePage() {
         } catch (uploadErr) {
           attachmentWarning =
             uploadErr.message ||
-            'Issue was submitted, but one or more attachments failed to upload.';
+            'Concern was sent, but one or more attachments could not be uploaded.';
         }
       }
 
@@ -142,17 +171,17 @@ export function SubmitIssuePage() {
       } else {
         setFeedback({
           variant: 'success',
-          title: `${createdIssue.issue_code} submitted`,
+          title: `${createdIssue.issue_code} sent to QMeR Support`,
           message:
-            'Your concern has been broadcast live to QMeR support. You can track it in My Submissions.',
+            'Your concern is now live with the support team. You can check updates anytime in My Submissions.',
         });
       }
     } catch (err) {
       setConfirmOpen(false);
       setFeedback({
         variant: 'error',
-        title: 'Submission failed',
-        message: err.message || 'Could not submit your concern. Please try again.',
+        title: 'Could not send concern',
+        message: err.message || 'Please check your connection and try again.',
       });
     } finally {
       setSubmitting(false);
@@ -160,14 +189,15 @@ export function SubmitIssuePage() {
     }
   }
 
-  const selectedStaff = supportStaff.find((member) => String(member.id) === String(assignedToId));
+  const selectedStaff = sortedSupportStaff.find(
+    (member) => String(member.id) === String(assignedToId)
+  );
   const isFocalWithAssignedFacility =
     user?.role === 'focal_person' && Boolean(user?.facility_name);
+  const reporterInitials = getInitials(senderName, user?.username);
 
   return (
     <div className="submit-page">
-      <OnlineStaffBar />
-
       {feedback && (
         <Alert
           variant={feedback.variant}
@@ -178,175 +208,320 @@ export function SubmitIssuePage() {
         </Alert>
       )}
 
-      <section className="submit-card submit-card--centered" aria-label="Submit EMR concern">
-        <header className="submit-card__header submit-card__header--row">
-          <div>
-            <h2 className="submit-card__title">Report EMR Issue / Concern</h2>
-            <p className="submit-card__subtitle">
-              Submitted concerns appear immediately on the live QMeR Support Dashboard.
-            </p>
-          </div>
-          <Link to="/my-issues" style={{ textDecoration: 'none' }}>
-            <Button variant="secondary" size="sm">
-              <ClipboardList size={14} aria-hidden="true" />
-              <span>My Submissions</span>
+      {facilitiesError && !isFocalWithAssignedFacility && (
+        <Alert variant="error" title="Facilities unavailable">
+          <div className="submit-inline-retry">
+            <span>{facilitiesError}</span>
+            <Button variant="secondary" size="sm" onClick={() => loadFacilities()}>
+              Retry
             </Button>
-          </Link>
-        </header>
+          </div>
+        </Alert>
+      )}
 
-        {facilitiesError && (
-          <Alert variant="error" title="Facilities unavailable">
-            <div className="submit-inline-retry">
-              <span>{facilitiesError}</span>
-              <Button variant="secondary" size="sm" onClick={() => loadFacilities()}>
-                Retry
+      <div className="submit-desk">
+        {/* LEFT COLUMN — Maximized Focused Concern Form */}
+        <section className="submit-main-card" aria-label="Report an EMR concern">
+          <header className="submit-main-card__header">
+            <div>
+              <h2 className="submit-main-card__title">Report an EMR Concern</h2>
+              <p className="submit-main-card__subtitle">
+                Fill out the simple steps below and our support team will assist you right away.
+              </p>
+            </div>
+            <Link to="/my-issues" style={{ textDecoration: 'none' }}>
+              <Button variant="secondary" size="sm">
+                <ClipboardList size={14} aria-hidden="true" />
+                <span>My Submissions</span>
               </Button>
-            </div>
-          </Alert>
-        )}
+            </Link>
+          </header>
 
-        <form className="form-stack" onSubmit={handleFormSubmit} noValidate>
-          <div className="form-row-2">
-            <div className="form-field">
-              <label htmlFor="issue-sender" className="form-label">
-                Reporter Name <span className="form-label__required">*</span>
-              </label>
-              <input
-                id="issue-sender"
-                type="text"
-                maxLength={150}
-                className={`form-input ${fieldErrors.senderName ? 'form-input--error' : ''}`}
-                placeholder="Your full name"
-                value={senderName}
-                onChange={(e) => setSenderName(e.target.value)}
-                disabled
-              />
-              {fieldErrors.senderName && (
-                <span className="form-error">{fieldErrors.senderName}</span>
-              )}
+          {/* Compact Read-Only Reporter & Facility Identity Strip */}
+          <div className="submit-identity-strip">
+            <div className="submit-identity-strip__person">
+              <span className="submit-identity-strip__avatar" aria-hidden="true">
+                {reporterInitials}
+              </span>
+              <div className="submit-identity-strip__meta">
+                <span className="submit-identity-strip__label">Reporting as</span>
+                <strong className="submit-identity-strip__name">{senderName || 'USER'}</strong>
+              </div>
             </div>
 
-            <div className="form-field">
-              <label htmlFor="issue-facility" className="form-label">
-                Hospital / RHU <span className="form-label__required">*</span>
-              </label>
-              <select
-                id="issue-facility"
-                className={`form-select ${fieldErrors.facilityName ? 'form-select--error' : ''}`}
-                value={facilityName}
-                onChange={(e) => setFacilityName(e.target.value)}
-                disabled={submitting || facilitiesLoading || isFocalWithAssignedFacility}
-              >
-                <option value="">
-                  {facilitiesLoading ? 'Loading facilities...' : 'Select hospital or RHU'}
-                </option>
-                {isFocalWithAssignedFacility &&
-                  !facilities.some((f) => f.facility_name === user.facility_name) && (
-                    <option value={user.facility_name}>{user.facility_name}</option>
-                  )}
-                {facilities.map((facility) => (
-                  <option key={facility.id} value={facility.facility_name}>
-                    {facility.facility_name}
+            {isFocalWithAssignedFacility ? (
+              <div className="submit-identity-strip__facility-pill">
+                <Building2 size={14} aria-hidden="true" />
+                <span>{facilityName}</span>
+              </div>
+            ) : (
+              <div className="submit-identity-strip__facility-picker">
+                <label htmlFor="issue-facility" className="submit-identity-strip__picker-label">
+                  Hospital / RHU <span className="form-label__required">*</span>
+                </label>
+                <select
+                  id="issue-facility"
+                  className={`form-select submit-identity-strip__select ${
+                    fieldErrors.facilityName ? 'form-select--error' : ''
+                  }`}
+                  value={facilityName}
+                  onChange={(e) => setFacilityName(e.target.value)}
+                  disabled={submitting || facilitiesLoading}
+                >
+                  <option value="">
+                    {facilitiesLoading ? 'Loading facilities...' : 'Select hospital or RHU'}
                   </option>
-                ))}
-              </select>
-              {fieldErrors.facilityName && (
-                <span className="form-error">{fieldErrors.facilityName}</span>
-              )}
-            </div>
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="issue-assignee" className="form-label">
-              Assign Support Staff <span className="form-hint">(Optional)</span>
-            </label>
-            <select
-              id="issue-assignee"
-              className="form-select"
-              value={assignedToId}
-              onChange={(e) => setAssignedToId(e.target.value)}
-              disabled={submitting}
-            >
-              <option value="">Any Available (Unassigned)</option>
-              {supportStaff.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.is_online ? '● Online — ' : '○ Offline — '}
-                  {member.full_name || member.username}
-                </option>
-              ))}
-            </select>
-            <span className="form-hint">
-              Select a specific online support staff member or leave as Any Available.
-            </span>
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="issue-title" className="form-label">
-              Issue Summary <span className="form-label__required">*</span>
-            </label>
-            <input
-              id="issue-title"
-              type="text"
-              maxLength={255}
-              className={`form-input ${fieldErrors.title ? 'form-input--error' : ''}`}
-              placeholder="e.g., PHILHEALTH CLAIM SUBMISSION ERROR ON PATIENT DISCHARGE"
-              value={title}
-              onChange={(e) => setTitle(e.target.value.toUpperCase())}
-              disabled={submitting}
-            />
-            {fieldErrors.title && <span className="form-error">{fieldErrors.title}</span>}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="issue-description" className="form-label">
-              Detailed Description <span className="form-label__required">*</span>
-            </label>
-            <textarea
-              id="issue-description"
-              rows={5}
-              maxLength={5000}
-              className={`form-input submit-textarea ${
-                fieldErrors.description ? 'form-input--error' : ''
-              }`}
-              placeholder="INCLUDE THE EMR MODULE, EXACT ERROR MESSAGE, AND STEPS THAT TRIGGERED THE ISSUE..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value.toUpperCase())}
-              disabled={submitting}
-            />
-            {fieldErrors.description && (
-              <span className="form-error">{fieldErrors.description}</span>
+                  {facilities.map((facility) => (
+                    <option key={facility.id} value={facility.facility_name}>
+                      {facility.facility_name}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.facilityName && (
+                  <span className="form-error">{fieldErrors.facilityName}</span>
+                )}
+              </div>
             )}
           </div>
 
-          <div className="form-field">
-            <span className="form-label">
-              Screenshots / Screen Recordings <span className="form-hint">(Optional)</span>
-            </span>
-            <MediaUploader files={attachments} onChange={setAttachments} disabled={submitting} />
-          </div>
+          <form
+            id="submit-concern-form"
+            className="submit-steps-form"
+            onSubmit={handleFormSubmit}
+            noValidate
+          >
+            {/* Step 1: Problem Summary */}
+            <div className="submit-step">
+              <div className="submit-step__heading">
+                <span className="submit-step__num" aria-hidden="true">
+                  1
+                </span>
+                <label htmlFor="issue-title" className="submit-step__label">
+                  What is the problem? <span className="form-label__required">*</span>
+                </label>
+              </div>
+              <input
+                id="issue-title"
+                type="text"
+                maxLength={255}
+                className={`form-input submit-step__input ${
+                  fieldErrors.title ? 'form-input--error' : ''
+                }`}
+                placeholder="e.g., CANNOT SAVE PATIENT RECORD OR PHILHEALTH ERROR"
+                value={title}
+                onChange={(e) => setTitle(e.target.value.toUpperCase())}
+                disabled={submitting}
+              />
+              {fieldErrors.title && <span className="form-error">{fieldErrors.title}</span>}
+            </div>
 
-          <div className="submit-form-footer">
-            <Button type="submit" variant="primary" loading={submitting}>
-              <Send size={15} aria-hidden="true" />
-              <span>{submitting && submitStatusText ? submitStatusText : 'Submit Concern'}</span>
-            </Button>
-          </div>
-        </form>
-      </section>
+            {/* Step 2: Detailed Description */}
+            <div className="submit-step">
+              <div className="submit-step__heading">
+                <span className="submit-step__num" aria-hidden="true">
+                  2
+                </span>
+                <label htmlFor="issue-description" className="submit-step__label">
+                  Describe what happened <span className="form-label__required">*</span>
+                </label>
+              </div>
+              <textarea
+                id="issue-description"
+                rows={5}
+                maxLength={5000}
+                className={`form-input submit-textarea ${
+                  fieldErrors.description ? 'form-input--error' : ''
+                }`}
+                placeholder="EXPLAIN IN YOUR OWN WORDS WHAT WENT WRONG AND WHICH SCREEN YOU WERE USING..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value.toUpperCase())}
+                disabled={submitting}
+              />
+              {fieldErrors.description && (
+                <span className="form-error">{fieldErrors.description}</span>
+              )}
+            </div>
+
+            {/* Step 3: Media Attachment */}
+            <div className="submit-step">
+              <div className="submit-step__heading">
+                <span className="submit-step__num" aria-hidden="true">
+                  3
+                </span>
+                <span className="submit-step__label">
+                  Add a photo or screen video{' '}
+                  <span className="submit-step__optional">(Optional)</span>
+                </span>
+              </div>
+              <MediaUploader files={attachments} onChange={setAttachments} disabled={submitting} />
+            </div>
+          </form>
+        </section>
+
+        {/* RIGHT COLUMN — Step 4: Live Support Staff Picker & Helpful Tips */}
+        <aside className="submit-aside" aria-label="Support staff availability and tips">
+          <section className="submit-side-card">
+            <div className="submit-side-card__header">
+              <div className="submit-side-card__title">
+                <span className="submit-step__num" aria-hidden="true">
+                  4
+                </span>
+                <span>
+                  Choose Support Staff <span className="submit-step__optional">(Optional)</span>
+                </span>
+              </div>
+              <span
+                className={`submit-online-pill mono ${
+                  onlineCount > 0 ? 'submit-online-pill--active' : ''
+                }`}
+              >
+                <span className="submit-online-pill__dot" aria-hidden="true" />
+                {onlineCount} Online
+              </span>
+            </div>
+
+            <div className="submit-staff-picker" role="radiogroup" aria-label="Assign support staff">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={assignedToId === ''}
+                className={`submit-staff-option submit-staff-option--any ${
+                  assignedToId === '' ? 'submit-staff-option--selected' : ''
+                }`}
+                onClick={() => setAssignedToId('')}
+                disabled={submitting}
+              >
+                <span className="submit-staff-option__avatar submit-staff-option__avatar--any">
+                  <Sparkles size={16} aria-hidden="true" />
+                </span>
+                <span className="submit-staff-option__body">
+                  <span className="submit-staff-option__name">Any Available Support</span>
+                  <span className="submit-staff-option__sub">Recommended · Fastest reply</span>
+                </span>
+                {assignedToId === '' && (
+                  <span className="submit-staff-option__check" aria-hidden="true">
+                    <Check size={14} />
+                  </span>
+                )}
+              </button>
+
+              {sortedSupportStaff.map((member) => {
+                const isSelected = String(assignedToId) === String(member.id);
+                const isOnline = Boolean(member.is_online);
+                const displayName = member.full_name || member.username || 'SUPPORT STAFF';
+
+                return (
+                  <button
+                    key={member.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    className={`submit-staff-option ${
+                      isOnline ? 'submit-staff-option--online' : 'submit-staff-option--offline'
+                    } ${isSelected ? 'submit-staff-option--selected' : ''}`}
+                    onClick={() => setAssignedToId(String(member.id))}
+                    disabled={submitting}
+                  >
+                    <span className="submit-staff-option__avatar-wrap">
+                      <span className="submit-staff-option__avatar" aria-hidden="true">
+                        {getInitials(member.full_name, member.username)}
+                      </span>
+                      <span
+                        className={`submit-staff-option__dot ${
+                          isOnline
+                            ? 'submit-staff-option__dot--online'
+                            : 'submit-staff-option__dot--offline'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </span>
+
+                    <span className="submit-staff-option__body">
+                      <span className="submit-staff-option__name">{displayName}</span>
+                      <span
+                        className={`submit-staff-option__status ${
+                          isOnline
+                            ? 'submit-staff-option__status--online'
+                            : 'submit-staff-option__status--offline'
+                        }`}
+                      >
+                        {isOnline ? 'ONLINE NOW' : 'OFFLINE'}
+                      </span>
+                    </span>
+
+                    {isSelected && (
+                      <span className="submit-staff-option__check" aria-hidden="true">
+                        <Check size={14} />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="submit-form-footer">
+              <Button
+                type="submit"
+                form="submit-concern-form"
+                variant="primary"
+                size="lg"
+                className="submit-form-footer__btn"
+                loading={submitting}
+              >
+                <Send size={16} aria-hidden="true" />
+                <span>{submitting && submitStatusText ? submitStatusText : 'Send Concern'}</span>
+              </Button>
+            </div>
+          </section>
+
+          <section className="submit-side-card submit-tips-card">
+            <div className="submit-side-card__header">
+              <div className="submit-side-card__title">
+                <Lightbulb size={15} className="submit-tips-card__icon" aria-hidden="true" />
+                <span>Helpful Tips</span>
+              </div>
+            </div>
+
+            <ul className="submit-tips-list">
+              <li>
+                <UserCheck size={14} className="submit-tips-list__icon" aria-hidden="true" />
+                <span>
+                  Take a quick <strong>photo or screenshot</strong> of the error screen if possible.
+                </span>
+              </li>
+              <li>
+                <UserCheck size={14} className="submit-tips-list__icon" aria-hidden="true" />
+                <span>
+                  Mention which screen you were using (for example: <strong>Admission</strong>,{' '}
+                  <strong>Pharmacy</strong>, or <strong>PhilHealth</strong>).
+                </span>
+              </li>
+              <li>
+                <UserCheck size={14} className="submit-tips-list__icon" aria-hidden="true" />
+                <span>
+                  You will receive live bell notifications as soon as support acknowledges or fixes
+                  your concern.
+                </span>
+              </li>
+            </ul>
+          </section>
+        </aside>
+      </div>
 
       <ConfirmDialog
         isOpen={confirmOpen}
-        title="Confirm Concern Submission"
-        confirmLabel={submitting && submitStatusText ? submitStatusText : 'Submit Concern'}
+        title="Send This Concern?"
+        confirmLabel={submitting && submitStatusText ? submitStatusText : 'Yes, Send Concern'}
         confirmVariant="primary"
         loading={submitting}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={handleConfirmSubmit}
       >
-        Submit <strong>{title.trim()}</strong> for <strong>{facilityName.trim()}</strong> assigned
-        to{' '}
+        Send <strong>{title.trim()}</strong> for <strong>{facilityName.trim()}</strong> to{' '}
         <strong>
-          {selectedStaff ? selectedStaff.full_name || selectedStaff.username : 'Any Available'}
+          {selectedStaff
+            ? selectedStaff.full_name || selectedStaff.username
+            : 'Any Available Support'}
         </strong>
         {attachments.length > 0
           ? ` with ${attachments.length} attachment${attachments.length > 1 ? 's' : ''}`
