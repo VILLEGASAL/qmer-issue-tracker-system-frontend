@@ -2,11 +2,35 @@ import { useEffect, useRef, useState } from 'react';
 import { Film, Image as ImageIcon, Upload, X } from 'lucide-react';
 import './MediaUploader.css';
 
-const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const ALLOWED_IMAGE_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/pjpeg',
+  'image/webp',
+  'image/gif',
+]);
 const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
+const VIDEO_EXTENSIONS = new Set(['.mp4', '.webm', '.mov']);
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
 const MAX_FILES = 5;
+
+function detectMediaKind(file) {
+  const mime = (file.type || '').toLowerCase();
+  if (ALLOWED_IMAGE_TYPES.has(mime)) return 'image';
+  if (ALLOWED_VIDEO_TYPES.has(mime)) return 'video';
+
+  // Fallback for mobile/Windows browsers that omit or genericize file.type
+  if (!mime || mime === 'application/octet-stream') {
+    const dotIndex = (file.name || '').lastIndexOf('.');
+    const ext = dotIndex >= 0 ? file.name.slice(dotIndex).toLowerCase() : '';
+    if (IMAGE_EXTENSIONS.has(ext)) return 'image';
+    if (VIDEO_EXTENSIONS.has(ext)) return 'video';
+  }
+  return null;
+}
 
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -41,11 +65,10 @@ export function MediaUploader({ files, onChange, disabled = false }) {
     const accepted = [];
 
     for (const file of incoming) {
-      const mime = (file.type || '').toLowerCase();
-      const isImage = ALLOWED_IMAGE_TYPES.has(mime);
-      const isVideo = ALLOWED_VIDEO_TYPES.has(mime);
+      const kind = detectMediaKind(file);
+      const isImage = kind === 'image';
 
-      if (!isImage && !isVideo) {
+      if (!kind) {
         errors.push(`"${file.name}" is not a supported PNG, JPG, WebP, GIF, MP4, WebM, or MOV file.`);
         continue;
       }
@@ -66,7 +89,7 @@ export function MediaUploader({ files, onChange, disabled = false }) {
       accepted.push({
         id: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2, 7)}`,
         file,
-        kind: isImage ? 'image' : 'video',
+        kind,
       });
     }
 
@@ -78,6 +101,26 @@ export function MediaUploader({ files, onChange, disabled = false }) {
       onChange([...files, ...accepted]);
     }
   }
+
+  useEffect(() => {
+    if (disabled) return undefined;
+    const handlePaste = (event) => {
+      const items = event.clipboardData?.items;
+      if (!items || items.length === 0) return;
+      const pastedFiles = [];
+      for (const item of items) {
+        if (item.kind === 'file') {
+          const f = item.getAsFile();
+          if (f) pastedFiles.push(f);
+        }
+      }
+      if (pastedFiles.length > 0) {
+        addFiles(pastedFiles);
+      }
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  });
 
   function handleRemove(id) {
     if (disabled) return;
@@ -120,7 +163,7 @@ export function MediaUploader({ files, onChange, disabled = false }) {
           ref={inputRef}
           type="file"
           multiple
-          accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+          accept="image/*,video/mp4,video/webm,video/quicktime,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.mov"
           className="media-uploader__input"
           disabled={disabled || files.length >= MAX_FILES}
           onChange={(e) => {
