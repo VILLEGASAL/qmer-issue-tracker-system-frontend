@@ -110,8 +110,9 @@ export function DashboardPage() {
   const [loadError, setLoadError] = useState('');
   const [feedback, setFeedback] = useState(null);
 
+  const isTrainer = user?.role === 'trainer';
   const canOperate =
-    user?.role === 'support' || user?.role === 'admin' || user?.role === 'trainer';
+    user?.role === 'support' || user?.role === 'admin' || isTrainer;
   const canForwardToProgrammers = user?.role === 'support' || user?.role === 'admin';
   const availableStatusOptions = useMemo(
     () =>
@@ -119,6 +120,25 @@ export function DashboardPage() {
         ? STATUS_OPTIONS
         : STATUS_OPTIONS.filter((opt) => opt.value !== 'forwarded_to_programmers'),
     [canForwardToProgrammers]
+  );
+  const visibleKpiCards = useMemo(
+    () =>
+      isTrainer
+        ? KPI_CARDS.filter((card) => card.key !== 'forwarded_to_programmers')
+        : KPI_CARDS,
+    [isTrainer]
+  );
+  const assignableStaff = useMemo(
+    () =>
+      isTrainer
+        ? supportStaff.filter(
+            (member) =>
+              member.role === 'support' ||
+              member.role === 'admin' ||
+              String(member.id) === String(user?.id)
+          )
+        : supportStaff,
+    [isTrainer, supportStaff, user?.id]
   );
 
   // Filters
@@ -355,7 +375,7 @@ export function DashboardPage() {
   }
 
   function clearFilters() {
-    setScopeFilter('all');
+    setScopeFilter(isTrainer ? 'me' : 'all');
     setStatusFilter('all');
     setSearchQuery('');
     setDebouncedSearch('');
@@ -366,7 +386,7 @@ export function DashboardPage() {
     <div className="dashboard-page">
       {/* KPI Counter Strip */}
       <section className="dashboard-kpis" aria-label="Live issue counts">
-        {KPI_CARDS.map((card) => {
+        {visibleKpiCards.map((card) => {
           const isDoneCard = card.key === 'done';
           const isSelected = !isDoneCard && statusFilter === card.key;
           return (
@@ -434,35 +454,42 @@ export function DashboardPage() {
               }}
             >
               <span>Assigned to Me</span>
+              {isTrainer && (
+                <span className="dashboard-scope-btn__count mono">{activeTotalCount}</span>
+              )}
             </button>
           )}
 
-          <button
-            type="button"
-            className={`dashboard-scope-btn ${
-              scopeFilter === 'all' ? 'dashboard-scope-btn--active' : ''
-            }`}
-            onClick={() => {
-              setScopeFilter('all');
-              setPage(1);
-            }}
-          >
-            <span>All Issues</span>
-            <span className="dashboard-scope-btn__count mono">{activeTotalCount}</span>
-          </button>
+          {!isTrainer && (
+            <>
+              <button
+                type="button"
+                className={`dashboard-scope-btn ${
+                  scopeFilter === 'all' ? 'dashboard-scope-btn--active' : ''
+                }`}
+                onClick={() => {
+                  setScopeFilter('all');
+                  setPage(1);
+                }}
+              >
+                <span>All Issues</span>
+                <span className="dashboard-scope-btn__count mono">{activeTotalCount}</span>
+              </button>
 
-          <button
-            type="button"
-            className={`dashboard-scope-btn ${
-              scopeFilter === 'unassigned' ? 'dashboard-scope-btn--active' : ''
-            }`}
-            onClick={() => {
-              setScopeFilter('unassigned');
-              setPage(1);
-            }}
-          >
-            <span>Unassigned</span>
-          </button>
+              <button
+                type="button"
+                className={`dashboard-scope-btn ${
+                  scopeFilter === 'unassigned' ? 'dashboard-scope-btn--active' : ''
+                }`}
+                onClick={() => {
+                  setScopeFilter('unassigned');
+                  setPage(1);
+                }}
+              >
+                <span>Unassigned</span>
+              </button>
+            </>
+          )}
         </div>
 
         <div className="dashboard-toolbar__right">
@@ -649,8 +676,10 @@ export function DashboardPage() {
                           }
                         }}
                       >
-                        <option value="">Any Available</option>
-                        {supportStaff.map((member) => (
+                        <option value="">
+                          {isTrainer ? 'Forward to Any Support' : 'Any Available'}
+                        </option>
+                        {assignableStaff.map((member) => (
                           <option key={member.id} value={member.id}>
                             {member.is_online ? '● ' : '○ '}
                             {member.full_name || member.username}
@@ -704,7 +733,7 @@ export function DashboardPage() {
           <div className="dashboard-detail-modal">
             <IssueDetailInspector
               issue={detailIssue}
-              supportStaff={supportStaff}
+              supportStaff={assignableStaff}
               canOperate={canOperate}
               canForwardToProgrammers={canForwardToProgrammers}
               isAssignedToMe={String(detailIssue.assigned_to_id) === String(user?.id)}

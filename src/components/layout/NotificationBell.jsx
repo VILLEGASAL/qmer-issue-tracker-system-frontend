@@ -38,6 +38,9 @@ function formatTime(isoString) {
 function isRelevantPending(issue, user) {
   if (!issue || issue.status !== 'pending' || !user) return false;
   if (user.role === 'super_admin') return true;
+  if (user.role === 'trainer') {
+    return String(issue.assigned_to_id) === String(user.id);
+  }
   return (
     issue.assigned_to_id === null ||
     String(issue.assigned_to_id) === String(user.id)
@@ -232,8 +235,8 @@ export function NotificationBell() {
         if (isStaffMode) {
           const isRelevantStaff =
             user.role === 'super_admin' ||
-            incoming.assigned_to_id === null ||
-            String(incoming.assigned_to_id) === String(user.id);
+            String(incoming.assigned_to_id) === String(user.id) ||
+            (user.role !== 'trainer' && incoming.assigned_to_id === null);
           if (!isRelevantStaff) return;
 
           const entry = {
