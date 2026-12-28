@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Pencil,
   RefreshCw,
   Search,
   UserCheck,
@@ -116,6 +117,22 @@ export function AdminUsersPage() {
   const [tempPassword, setTempPassword] = useState('');
   const [copiedTemp, setCopiedTemp] = useState(false);
 
+  // Edit user modal state
+  const [facilities, setFacilities] = useState([]);
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({
+    first_name: '',
+    last_name: '',
+    middle_name: '',
+    username: '',
+    facility_id: '',
+    role: 'support',
+  });
+  const [editFieldErrors, setEditFieldErrors] = useState({});
+  const [editError, setEditError] = useState('');
+  const [confirmEditOpen, setConfirmEditOpen] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchQuery);
@@ -207,6 +224,19 @@ export function AdminUsersPage() {
     return () => controller.abort();
   }, [fetchCounts]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .get('/api/v1/facilities', { auth: false, signal: controller.signal })
+      .then((data) => {
+        setFacilities(Array.isArray(data) ? data : data?.items || []);
+      })
+      .catch(() => {
+        // Non-blocking: only needed when editing a focal person's facility
+      });
+    return () => controller.abort();
+  }, []);
+
   function handleTabChange(nextTab) {
     setActiveTab(nextTab);
     setSearchQuery('');
@@ -233,6 +263,109 @@ export function AdminUsersPage() {
     if (account.id === currentUser.id) return false;
     if (account.role === 'super_admin' && currentUser.role !== 'super_admin') return false;
     return true;
+  }
+
+  function canEditAccount(account) {
+    if (!currentUser) return false;
+    if (account.role === 'super_admin' && currentUser.role !== 'super_admin') return false;
+    return true;
+  }
+
+  function openEditModal(account) {
+    setEditTarget(account);
+    setEditForm({
+      first_name: (account.first_name || '').toUpperCase(),
+      last_name: (account.last_name || '').toUpperCase(),
+      middle_name: (account.middle_name || '').toUpperCase(),
+      username: account.username || '',
+      facility_id: account.facility_id || '',
+      role: account.role === 'admin' ? 'admin' : 'support',
+    });
+    setEditFieldErrors({});
+    setEditError('');
+    setConfirmEditOpen(false);
+  }
+
+  function closeEditModal() {
+    if (savingEdit) return;
+    setEditTarget(null);
+    setEditFieldErrors({});
+    setEditError('');
+    setConfirmEditOpen(false);
+  }
+
+  function validateEditForm() {
+    const errors = {};
+    const trimmedUser = editForm.username.trim();
+    if (!editForm.first_name.trim()) {
+      errors.first_name = 'First name is required.';
+    }
+    if (!editForm.last_name.trim()) {
+      errors.last_name = 'Last name is required.';
+    }
+    if (!trimmedUser) {
+      errors.username = 'Username is required.';
+    } else if (trimmedUser.length < 3 || trimmedUser.length > 100) {
+      errors.username = 'Username must be between 3 and 100 characters.';
+    } else if (/\s/.test(trimmedUser)) {
+      errors.username = 'Username cannot contain spaces.';
+    }
+    if (editTarget?.role === 'focal_person' && !editForm.facility_id) {
+      errors.facility_id = 'Please select a hospital or RHU.';
+    }
+    return errors;
+  }
+
+  function handleEditSubmit(event) {
+    event.preventDefault();
+    setEditError('');
+    const errors = validateEditForm();
+    setEditFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+    setConfirmEditOpen(true);
+  }
+
+  async function handleConfirmSaveEdit() {
+    if (!editTarget) return;
+    setSavingEdit(true);
+    setEditError('');
+    try {
+      const isTargetFocal = editTarget.role === 'focal_person';
+      const canChangeRole =
+        (editTarget.role === 'support' || editTarget.role === 'admin') &&
+        editTarget.id !== currentUser?.id;
+
+      const payload = {
+        first_name: editForm.first_name.trim().toUpperCase(),
+        last_name: editForm.last_name.trim().toUpperCase(),
+        middle_name: editForm.middle_name.trim()
+          ? editForm.middle_name.trim().toUpperCase()
+          : null,
+        username: editForm.username.trim().toLowerCase(),
+      };
+      if (isTargetFocal && editForm.facility_id) {
+        payload.facility_id = editForm.facility_id;
+      }
+      if (canChangeRole) {
+        payload.role = editForm.role;
+      }
+
+      const updated = await api.patch(`/api/v1/admin/users/${editTarget.id}`, payload);
+      setConfirmEditOpen(false);
+      setEditTarget(null);
+      fetchUsers();
+      fetchCounts();
+      setFeedback({
+        variant: 'success',
+        title: 'User updated',
+        message: `${getDisplayName(updated)} (@${updated.username}) has been updated.`,
+      });
+    } catch (err) {
+      setConfirmEditOpen(false);
+      setEditError(err.message || 'Could not update user account.');
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   function getDisabledReason(account, actionLabel) {
@@ -702,6 +835,20 @@ export function AdminUsersPage() {
                       <td className="admin-users-table__actions-col">
                         <div className="user-row-actions">
                           <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => openEditModal(account)}
+                            disabled={!canEditAccount(account)}
+                            title={
+                              !canEditAccount(account)
+                                ? 'Only a Super Admin can edit a Super Admin account.'
+                                : 'Edit user information'
+                            }
+                          >
+                            <Pencil size={13} aria-hidden="true" />
+                            <span>Edit</span>
+                          </Button>
+                          <Button
                             variant={account.is_active ? 'ghost' : 'primary'}
                             size="sm"
                             className={account.is_active ? 'user-deactivate-btn' : ''}
@@ -799,6 +946,20 @@ export function AdminUsersPage() {
                   </div>
 
                   <div className="user-card__actions">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => openEditModal(account)}
+                      disabled={!canEditAccount(account)}
+                      title={
+                        !canEditAccount(account)
+                          ? 'Only a Super Admin can edit a Super Admin account.'
+                          : 'Edit user information'
+                      }
+                    >
+                      <Pencil size={13} aria-hidden="true" />
+                      <span>Edit</span>
+                    </Button>
                     <Button
                       variant={account.is_active ? 'ghost' : 'primary'}
                       size="sm"
@@ -1147,6 +1308,180 @@ export function AdminUsersPage() {
           </p>
         )}
       </Modal>
+
+      {/* Edit User Account Modal */}
+      <Modal
+        isOpen={Boolean(editTarget) && !confirmEditOpen}
+        title="Edit User Account"
+        onClose={closeEditModal}
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeEditModal} disabled={savingEdit}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="edit-user-form"
+              variant="primary"
+              loading={savingEdit}
+            >
+              Save Changes
+            </Button>
+          </>
+        }
+      >
+        {editError && (
+          <Alert variant="error" title="Could not save changes" onDismiss={() => setEditError('')}>
+            {editError}
+          </Alert>
+        )}
+
+        <form id="edit-user-form" className="form-stack" onSubmit={handleEditSubmit} noValidate>
+          <div className="form-row-2">
+            <div className="form-field">
+              <label htmlFor="edit-first-name" className="form-label">
+                First Name <span className="form-label__required">*</span>
+              </label>
+              <input
+                id="edit-first-name"
+                type="text"
+                maxLength={100}
+                className={`form-input ${editFieldErrors.first_name ? 'form-input--error' : ''}`}
+                value={editForm.first_name}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, first_name: e.target.value.toUpperCase() }))
+                }
+                disabled={savingEdit}
+                autoFocus
+              />
+              {editFieldErrors.first_name && (
+                <span className="form-error">{editFieldErrors.first_name}</span>
+              )}
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="edit-last-name" className="form-label">
+                Last Name <span className="form-label__required">*</span>
+              </label>
+              <input
+                id="edit-last-name"
+                type="text"
+                maxLength={100}
+                className={`form-input ${editFieldErrors.last_name ? 'form-input--error' : ''}`}
+                value={editForm.last_name}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, last_name: e.target.value.toUpperCase() }))
+                }
+                disabled={savingEdit}
+              />
+              {editFieldErrors.last_name && (
+                <span className="form-error">{editFieldErrors.last_name}</span>
+              )}
+            </div>
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="edit-middle-name" className="form-label">
+              Middle Name <span className="form-hint">(Optional)</span>
+            </label>
+            <input
+              id="edit-middle-name"
+              type="text"
+              maxLength={100}
+              className="form-input"
+              placeholder="Optional"
+              value={editForm.middle_name}
+              onChange={(e) =>
+                setEditForm((prev) => ({ ...prev, middle_name: e.target.value.toUpperCase() }))
+              }
+              disabled={savingEdit}
+            />
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="edit-username" className="form-label">
+              Username <span className="form-label__required">*</span>
+            </label>
+            <input
+              id="edit-username"
+              type="text"
+              maxLength={100}
+              className={`form-input ${editFieldErrors.username ? 'form-input--error' : ''}`}
+              value={editForm.username}
+              onChange={(e) => setEditForm((prev) => ({ ...prev, username: e.target.value }))}
+              disabled={savingEdit}
+            />
+            {editFieldErrors.username && (
+              <span className="form-error">{editFieldErrors.username}</span>
+            )}
+          </div>
+
+          {editTarget?.role === 'focal_person' && (
+            <div className="form-field">
+              <label htmlFor="edit-facility" className="form-label">
+                Hospital / RHU <span className="form-label__required">*</span>
+              </label>
+              <select
+                id="edit-facility"
+                className={`form-select ${editFieldErrors.facility_id ? 'form-select--error' : ''}`}
+                value={editForm.facility_id}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, facility_id: e.target.value }))
+                }
+                disabled={savingEdit}
+              >
+                <option value="">Select hospital or RHU</option>
+                {facilities.map((facility) => (
+                  <option key={facility.id} value={facility.id}>
+                    {facility.facility_name}
+                  </option>
+                ))}
+              </select>
+              {editFieldErrors.facility_id && (
+                <span className="form-error">{editFieldErrors.facility_id}</span>
+              )}
+            </div>
+          )}
+
+          {(editTarget?.role === 'support' || editTarget?.role === 'admin') &&
+            editTarget?.id !== currentUser?.id && (
+              <div className="form-field">
+                <label htmlFor="edit-role" className="form-label">
+                  Staff Role <span className="form-label__required">*</span>
+                </label>
+                <select
+                  id="edit-role"
+                  className="form-select"
+                  value={editForm.role}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, role: e.target.value }))}
+                  disabled={savingEdit}
+                >
+                  <option value="support">Support Staff</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+            )}
+        </form>
+      </Modal>
+
+      {/* Confirm Edit User Account */}
+      <ConfirmDialog
+        isOpen={Boolean(editTarget) && confirmEditOpen}
+        title="Confirm User Update"
+        confirmLabel="Save Changes"
+        confirmVariant="primary"
+        loading={savingEdit}
+        onCancel={() => setConfirmEditOpen(false)}
+        onConfirm={handleConfirmSaveEdit}
+      >
+        Save updated details for{' '}
+        <strong>
+          {[editForm.first_name.trim(), editForm.middle_name.trim(), editForm.last_name.trim()]
+            .filter(Boolean)
+            .join(' ')}
+        </strong>{' '}
+        (<span className="mono">@{editForm.username.trim().toLowerCase()}</span>)?
+      </ConfirmDialog>
     </div>
   );
 }
