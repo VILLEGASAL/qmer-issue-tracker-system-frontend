@@ -238,7 +238,13 @@ export function DashboardPage() {
   useEffect(() => {
     const unsubEvents = subscribeIssueEvents((payload) => {
       if (payload?.event === 'issue_created' && soundEnabledRef.current) {
-        playAlertChime();
+        const incoming = payload?.issue;
+        const assignedToMe =
+          incoming && String(incoming.assigned_to_id || '') === String(user?.id || '');
+        const isUnassigned = incoming && incoming.assigned_to_id === null;
+        if (assignedToMe || (isUnassigned && !isTrainer)) {
+          playAlertChime();
+        }
       }
       fetchDashboardData();
     });
@@ -251,7 +257,7 @@ export function DashboardPage() {
       unsubEvents();
       unsubReconnect();
     };
-  }, [subscribeIssueEvents, subscribeReconnect, fetchDashboardData]);
+  }, [subscribeIssueEvents, subscribeReconnect, fetchDashboardData, user?.id, isTrainer]);
 
   const activeTotalCount = Math.max(0, (stats.total || 0) - (stats.done || 0));
   const detailIssue = useMemo(() => {
