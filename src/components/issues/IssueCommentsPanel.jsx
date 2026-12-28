@@ -8,6 +8,7 @@ import './IssueCommentsPanel.css';
 
 const ROLE_LABELS = {
   support: 'SUPPORT',
+  trainer: 'TRAINER',
   admin: 'ADMIN',
   super_admin: 'SUPER ADMIN',
   focal_person: 'REPORTER',

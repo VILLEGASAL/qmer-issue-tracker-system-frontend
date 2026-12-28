@@ -28,6 +28,7 @@ export function IssueDetailInspector({
   issue,
   supportStaff = [],
   canOperate = false,
+  canForwardToProgrammers = true,
   isAssignedToMe = false,
   onRequestStatusChange,
   onRequestAssignChange,
@@ -153,7 +154,9 @@ export function IssueDetailInspector({
                 }
               }}
             >
-              {STATUS_OPTIONS.map((opt) => (
+              {STATUS_OPTIONS.filter(
+                (opt) => canForwardToProgrammers || opt.value !== 'forwarded_to_programmers'
+              ).map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>

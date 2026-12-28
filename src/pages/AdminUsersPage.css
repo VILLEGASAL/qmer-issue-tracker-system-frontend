@@ -517,3 +517,9 @@
     display: none;
   }
 }
+
+.role-pill--trainer {
+  background-color: var(--color-info-bg);
+  border-color: var(--color-info-border);
+  color: var(--color-steel-blue);
+}

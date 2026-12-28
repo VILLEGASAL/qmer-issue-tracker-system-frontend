@@ -110,7 +110,16 @@ export function DashboardPage() {
   const [loadError, setLoadError] = useState('');
   const [feedback, setFeedback] = useState(null);
 
-  const canOperate = user?.role === 'support' || user?.role === 'admin';
+  const canOperate =
+    user?.role === 'support' || user?.role === 'admin' || user?.role === 'trainer';
+  const canForwardToProgrammers = user?.role === 'support' || user?.role === 'admin';
+  const availableStatusOptions = useMemo(
+    () =>
+      canForwardToProgrammers
+        ? STATUS_OPTIONS
+        : STATUS_OPTIONS.filter((opt) => opt.value !== 'forwarded_to_programmers'),
+    [canForwardToProgrammers]
+  );
 
   // Filters
   const [scopeFilter, setScopeFilter] = useState(() => (canOperate ? 'me' : 'all')); // 'me' | 'all' | 'unassigned'
@@ -622,7 +631,7 @@ export function DashboardPage() {
                           }
                         }}
                       >
-                        {STATUS_OPTIONS.map((opt) => (
+                        {availableStatusOptions.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>
@@ -697,6 +706,7 @@ export function DashboardPage() {
               issue={detailIssue}
               supportStaff={supportStaff}
               canOperate={canOperate}
+              canForwardToProgrammers={canForwardToProgrammers}
               isAssignedToMe={String(detailIssue.assigned_to_id) === String(user?.id)}
               onRequestStatusChange={handleRequestStatusChange}
               onRequestAssignChange={handleRequestAssignChange}

@@ -6,6 +6,7 @@ import './OnlineStaffBar.css';
 
 const ROLE_LABELS = {
   support: 'SUPPORT STAFF',
+  trainer: 'TRAINER',
   admin: 'ADMIN',
   super_admin: 'SUPER ADMIN',
 };

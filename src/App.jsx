@@ -39,7 +39,7 @@ export default function App() {
 
         {/* Protected Application Routes */}
         <Route
-          element={<ProtectedRoute allowedRoles={['focal_person', 'support', 'admin']} />}
+          element={<ProtectedRoute allowedRoles={['focal_person', 'trainer', 'support', 'admin']} />}
         >
           <Route element={<AppShell />}>
             <Route path="/submit" element={<SubmitIssuePage />} />
@@ -47,7 +47,9 @@ export default function App() {
           </Route>
         </Route>
 
-        <Route element={<ProtectedRoute allowedRoles={['support', 'admin', 'super_admin']} />}>
+        <Route
+          element={<ProtectedRoute allowedRoles={['trainer', 'support', 'admin', 'super_admin']} />}
+        >
           <Route element={<AppShell />}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/archived" element={<ArchivedIssuesPage />} />

@@ -24,25 +24,25 @@ const NAV_ITEMS = [
     to: '/dashboard',
     label: 'Dashboard',
     icon: LayoutDashboard,
-    roles: ['support', 'admin', 'super_admin'],
+    roles: ['trainer', 'support', 'admin', 'super_admin'],
   },
   {
     to: '/archived',
     label: 'Archived Issues',
     icon: Archive,
-    roles: ['support', 'admin', 'super_admin'],
+    roles: ['trainer', 'support', 'admin', 'super_admin'],
   },
   {
     to: '/submit',
     label: 'Submit Issue',
     icon: FilePlus2,
-    roles: ['focal_person', 'support', 'admin'],
+    roles: ['focal_person', 'trainer', 'support', 'admin'],
   },
   {
     to: '/my-issues',
     label: 'My Submissions',
     icon: ClipboardList,
-    roles: ['focal_person', 'support', 'admin'],
+    roles: ['focal_person', 'trainer', 'support', 'admin'],
   },
   {
     to: '/admin',
@@ -72,6 +72,7 @@ const ROLE_LABELS = {
   super_admin: 'Super Admin',
   admin: 'Admin',
   support: 'Support Staff',
+  trainer: 'Trainer',
   focal_person: 'Focal Person',
 };
 

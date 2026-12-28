@@ -168,3 +168,8 @@
   color: var(--color-text-muted);
   font-style: italic;
 }
+
+.comment-bubble__role--trainer {
+  background-color: var(--color-steel-blue);
+  color: var(--color-text-on-dark);
+}

@@ -19,7 +19,7 @@ import { LoadingSkeleton } from '../ui/LoadingSkeleton.jsx';
 import { StatusBadge } from '../ui/StatusBadge.jsx';
 import './NotificationBell.css';
 
-const STAFF_BELL_ROLES = new Set(['support', 'admin', 'super_admin']);
+const STAFF_BELL_ROLES = new Set(['trainer', 'support', 'admin', 'super_admin']);
 const REPORTER_BELL_ROLES = new Set(['focal_person']);
 const MAX_REPORTER_NOTIFICATIONS = 30;
 
@@ -95,7 +95,8 @@ export function NotificationBell() {
   const isStaffMode = Boolean(user && STAFF_BELL_ROLES.has(user.role));
   const isReporterMode = Boolean(user && REPORTER_BELL_ROLES.has(user.role));
   const isVisible = isStaffMode || isReporterMode;
-  const canAcknowledge = user?.role === 'support' || user?.role === 'admin';
+  const canAcknowledge =
+    user?.role === 'support' || user?.role === 'admin' || user?.role === 'trainer';
 
   // Hydrate persisted notifications on login/user change & prune deleted issues
   useEffect(() => {
