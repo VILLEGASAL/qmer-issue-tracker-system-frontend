@@ -1,4 +1,5 @@
 import { ArrowLeft, Building2, Clock, User, UserCheck } from 'lucide-react';
+import { StaffSearchSelect } from '../ui/StaffSearchSelect.jsx';
 import { StatusBadge } from '../ui/StatusBadge.jsx';
 import { IssueCommentsPanel } from './IssueCommentsPanel.jsx';
 import { MediaGallery } from './MediaGallery.jsx';
@@ -141,7 +142,7 @@ export function IssueDetailInspector({
         <footer className="issue-inspector__controls">
           <div className="issue-inspector__control-group">
             <label htmlFor={`inspector-status-${issue.id}`} className="issue-inspector__control-label">
-              Status
+              Update Status
             </label>
             <select
               id={`inspector-status-${issue.id}`}
@@ -166,27 +167,20 @@ export function IssueDetailInspector({
 
           <div className="issue-inspector__control-group">
             <label htmlFor={`inspector-assign-${issue.id}`} className="issue-inspector__control-label">
-              Assigned To
+              Re-assign
             </label>
-            <select
+            <StaffSearchSelect
               id={`inspector-assign-${issue.id}`}
-              className="form-select issue-inspector__select"
               value={issue.assigned_to_id || ''}
-              onChange={(e) => {
-                const nextAssigneeId = e.target.value || null;
+              staff={supportStaff}
+              emptyLabel={canForwardToProgrammers ? 'Any Available (Unassigned)' : 'Forward to Any Support'}
+              ariaLabel={`Re-assign ${issue.issue_code}`}
+              onChange={(nextAssigneeId) => {
                 if (nextAssigneeId !== (issue.assigned_to_id || null)) {
                   onRequestAssignChange?.(issue, nextAssigneeId);
                 }
               }}
-            >
-              <option value="">Any Available (Unassigned)</option>
-              {supportStaff.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.is_online ? '● ' : '○ '}
-                  {member.full_name || member.username}
-                </option>
-              ))}
-            </select>
+            />
           </div>
         </footer>
       )}

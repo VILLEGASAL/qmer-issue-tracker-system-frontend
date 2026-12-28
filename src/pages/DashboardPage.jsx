@@ -23,6 +23,7 @@ import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.jsx';
 import { Modal } from '../components/ui/Modal.jsx';
 import { Pagination } from '../components/ui/Pagination.jsx';
+import { StaffSearchSelect } from '../components/ui/StaffSearchSelect.jsx';
 import { StatusBadge } from '../components/ui/StatusBadge.jsx';
 import {
   isAudioUnlocked,
@@ -647,45 +648,54 @@ export function DashboardPage() {
                 <footer className="grid-issue-card__footer">
                   {canOperate ? (
                     <div className="grid-issue-card__selects">
-                      <select
-                        className="form-select grid-issue-card__select"
-                        aria-label={`Status for ${issue.issue_code}`}
-                        value={issue.status}
-                        onChange={(e) => {
-                          const nextStatus = e.target.value;
-                          if (nextStatus !== issue.status) {
-                            handleRequestStatusChange(issue, nextStatus);
-                          }
-                        }}
-                      >
-                        {availableStatusOptions.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="grid-issue-card__control">
+                        <label
+                          htmlFor={`card-status-${issue.id}`}
+                          className="grid-issue-card__control-label"
+                        >
+                          Update Status
+                        </label>
+                        <select
+                          id={`card-status-${issue.id}`}
+                          className="form-select grid-issue-card__select"
+                          aria-label={`Update Status for ${issue.issue_code}`}
+                          value={issue.status}
+                          onChange={(e) => {
+                            const nextStatus = e.target.value;
+                            if (nextStatus !== issue.status) {
+                              handleRequestStatusChange(issue, nextStatus);
+                            }
+                          }}
+                        >
+                          {availableStatusOptions.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                      <select
-                        className="form-select grid-issue-card__select"
-                        aria-label={`Assignee for ${issue.issue_code}`}
-                        value={issue.assigned_to_id || ''}
-                        onChange={(e) => {
-                          const nextAssigneeId = e.target.value || null;
-                          if (nextAssigneeId !== (issue.assigned_to_id || null)) {
-                            handleRequestAssignChange(issue, nextAssigneeId);
-                          }
-                        }}
-                      >
-                        <option value="">
-                          {isTrainer ? 'Forward to Any Support' : 'Any Available'}
-                        </option>
-                        {assignableStaff.map((member) => (
-                          <option key={member.id} value={member.id}>
-                            {member.is_online ? '● ' : '○ '}
-                            {member.full_name || member.username}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="grid-issue-card__control">
+                        <label
+                          htmlFor={`card-reassign-${issue.id}`}
+                          className="grid-issue-card__control-label"
+                        >
+                          Re-assign
+                        </label>
+                        <StaffSearchSelect
+                          id={`card-reassign-${issue.id}`}
+                          value={issue.assigned_to_id || ''}
+                          staff={assignableStaff}
+                          emptyLabel={isTrainer ? 'Forward to Any Support' : 'Any Available'}
+                          ariaLabel={`Re-assign ${issue.issue_code}`}
+                          compact
+                          onChange={(nextAssigneeId) => {
+                            if (nextAssigneeId !== (issue.assigned_to_id || null)) {
+                              handleRequestAssignChange(issue, nextAssigneeId);
+                            }
+                          }}
+                        />
+                      </div>
                     </div>
                   ) : (
                     <span className="grid-issue-card__readonly-assignee">
