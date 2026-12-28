@@ -40,12 +40,7 @@ export function registerServiceWorker() {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
   if (!import.meta.env.PROD) return;
 
-  const isSecureContext =
-    window.location.protocol === 'https:' ||
-    window.location.hostname === 'localhost' ||
-    window.location.hostname === '127.0.0.1';
-
-  if (!isSecureContext) return;
+  if (!window.isSecureContext) return;
 
   window.addEventListener('load', () => {
     navigator.serviceWorker

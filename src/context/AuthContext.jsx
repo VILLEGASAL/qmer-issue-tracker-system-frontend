@@ -100,16 +100,14 @@ export function AuthProvider({ children }) {
       last_name,
       middle_name = null,
       facility_id = null,
-      facility_name = null,
     }) => {
       const payload = {
         username: username.trim().toLowerCase(),
         password,
-        first_name: first_name.trim(),
-        last_name: last_name.trim(),
-        middle_name: middle_name && middle_name.trim() ? middle_name.trim() : null,
+        first_name: first_name.trim().toUpperCase(),
+        last_name: last_name.trim().toUpperCase(),
+        middle_name: middle_name && middle_name.trim() ? middle_name.trim().toUpperCase() : null,
         facility_id: facility_id || null,
-        facility_name: facility_name && facility_name.trim() ? facility_name.trim() : null,
       };
 
       return api.post('/api/v1/auth/register', payload, { auth: false });

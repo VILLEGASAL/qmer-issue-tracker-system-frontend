@@ -1,5 +1,6 @@
 import { ArrowLeft, Building2, Clock, User, UserCheck } from 'lucide-react';
 import { StatusBadge } from '../ui/StatusBadge.jsx';
+import { IssueCommentsPanel } from './IssueCommentsPanel.jsx';
 import { MediaGallery } from './MediaGallery.jsx';
 import './IssueDetailInspector.css';
 
@@ -131,6 +132,8 @@ export function IssueDetailInspector({
             <MediaGallery attachments={issue.attachments} />
           </div>
         )}
+
+        <IssueCommentsPanel issue={issue} />
       </div>
 
       {canOperate && (

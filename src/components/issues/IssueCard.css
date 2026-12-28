@@ -141,3 +141,30 @@
   font-size: var(--text-xs);
   font-weight: 500;
 }
+
+.issue-card__replies-bar {
+  display: flex;
+  align-items: center;
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--color-border-default);
+}
+
+.issue-card__replies-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-default);
+  background-color: var(--color-bg-canvas);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-navy-primary);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.issue-card__replies-toggle:hover {
+  background-color: var(--color-info-bg);
+  border-color: var(--color-steel-blue);
+}

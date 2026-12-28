@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Building2,
   Clock,
@@ -90,6 +90,7 @@ function formatCompactTime(isoString) {
 export function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { supportStaff, subscribeIssueEvents, subscribeReconnect } = useLiveStream();
 
   const [issues, setIssues] = useState([]);
@@ -119,6 +120,7 @@ export function DashboardPage() {
 
   // Details modal state
   const [detailIssueId, setDetailIssueId] = useState(null);
+  const [externalDetailIssue, setExternalDetailIssue] = useState(null);
 
   // Sound preference
   const [soundEnabled, setSoundEnabled] = useState(() => {
@@ -222,10 +224,56 @@ export function DashboardPage() {
   }, [subscribeIssueEvents, subscribeReconnect, fetchDashboardData]);
 
   const activeTotalCount = Math.max(0, (stats.total || 0) - (stats.done || 0));
-  const detailIssue = useMemo(
-    () => issues.find((item) => item.id === detailIssueId) || null,
-    [issues, detailIssueId]
-  );
+  const detailIssue = useMemo(() => {
+    if (!detailIssueId) return null;
+    const fromList = issues.find((item) => item.id === detailIssueId);
+    if (fromList) return fromList;
+    if (externalDetailIssue && externalDetailIssue.id === detailIssueId) {
+      return externalDetailIssue;
+    }
+    return null;
+  }, [issues, detailIssueId, externalDetailIssue]);
+
+  // Deep-link from NotificationBell (?issue=58&code=ISS-0058)
+  const targetIssueParam = searchParams.get('issue');
+  const targetCodeParam = searchParams.get('code');
+  useEffect(() => {
+    if (!targetIssueParam) return undefined;
+    const parsedId = Number(targetIssueParam);
+    if (!Number.isFinite(parsedId) || parsedId <= 0) return undefined;
+
+    setDetailIssueId(parsedId);
+
+    const alreadyLoaded = issues.some((item) => item.id === parsedId);
+    if (alreadyLoaded) return undefined;
+
+    const controller = new AbortController();
+    const lookupCode = targetCodeParam || `ISS-${String(parsedId).padStart(4, '0')}`;
+    api
+      .get(`/api/v1/issues?search=${encodeURIComponent(lookupCode)}&page=1&page_size=10`, {
+        signal: controller.signal,
+      })
+      .then((data) => {
+        const list = Array.isArray(data) ? data : data?.items || [];
+        const match = list.find((item) => item.id === parsedId);
+        if (match && !controller.signal.aborted) {
+          setExternalDetailIssue(match);
+        }
+      })
+      .catch(() => {
+        // Non-blocking fallback
+      });
+
+    return () => controller.abort();
+  }, [targetIssueParam, targetCodeParam, issues]);
+
+  function closeDetailModal() {
+    setDetailIssueId(null);
+    setExternalDetailIssue(null);
+    if (searchParams.has('issue') || searchParams.has('code')) {
+      setSearchParams({}, { replace: true });
+    }
+  }
 
   function handleRequestStatusChange(issue, nextStatus) {
     setPendingAction({
@@ -264,7 +312,9 @@ export function DashboardPage() {
       }
 
       if (type === 'status' && nextValue === 'done' && detailIssueId === updated.id) {
-        setDetailIssueId(null);
+        closeDetailModal();
+      } else if (externalDetailIssue && externalDetailIssue.id === updated.id) {
+        setExternalDetailIssue(updated);
       }
       setPendingAction(null);
       fetchDashboardData();
@@ -639,7 +689,7 @@ export function DashboardPage() {
         isOpen={Boolean(detailIssue) && !pendingAction}
         size="lg"
         title={detailIssue ? `${detailIssue.issue_code} — Concern Details` : 'Concern Details'}
-        onClose={() => setDetailIssueId(null)}
+        onClose={closeDetailModal}
       >
         {detailIssue && (
           <div className="dashboard-detail-modal">

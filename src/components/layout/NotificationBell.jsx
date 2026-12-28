@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Building2, CheckCheck, CheckCircle2, Clock, UserCheck } from 'lucide-react';
+import {
+  Bell,
+  Building2,
+  CheckCheck,
+  CheckCircle2,
+  Clock,
+  MessageSquare,
+  UserCheck,
+} from 'lucide-react';
 import { api } from '../../api/client.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useLiveStream } from '../../context/LiveStreamContext.jsx';
@@ -40,10 +48,14 @@ function getReporterStorageKey(userId) {
   return `qmer_reporter_notifications_${userId}`;
 }
 
-function loadStoredReporterNotifs(userId) {
-  if (!userId) return [];
+function getStaffReplyStorageKey(userId) {
+  return `qmer_staff_reply_notifications_${userId}`;
+}
+
+function loadStoredNotifs(storageKey) {
+  if (!storageKey) return [];
   try {
-    const raw = localStorage.getItem(getReporterStorageKey(userId));
+    const raw = localStorage.getItem(storageKey);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -51,10 +63,10 @@ function loadStoredReporterNotifs(userId) {
   }
 }
 
-function saveStoredReporterNotifs(userId, items) {
-  if (!userId) return;
+function saveStoredNotifs(storageKey, items) {
+  if (!storageKey) return;
   try {
-    localStorage.setItem(getReporterStorageKey(userId), JSON.stringify(items));
+    localStorage.setItem(storageKey, JSON.stringify(items));
   } catch {
     // Ignore storage quota errors
   }
@@ -69,13 +81,14 @@ export function NotificationBell() {
 
   // Staff mode state (support / admin / super_admin)
   const [pendingIssues, setPendingIssues] = useState([]);
+  const [staffReplyNotifs, setStaffReplyNotifs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [acknowledging, setAcknowledging] = useState(false);
   const [ackError, setAckError] = useState('');
 
-  // Reporter mode state (focal_person / trainer)
+  // Reporter mode state (focal_person)
   const [reporterNotifs, setReporterNotifs] = useState([]);
 
   const wrapperRef = useRef(null);
@@ -84,14 +97,68 @@ export function NotificationBell() {
   const isVisible = isStaffMode || isReporterMode;
   const canAcknowledge = user?.role === 'support' || user?.role === 'admin';
 
-  // Hydrate persisted reporter notifications on login/user change
+  // Hydrate persisted notifications on login/user change & prune deleted issues
   useEffect(() => {
-    if (!isReporterMode || !user?.id) {
+    if (!user?.id) {
       setReporterNotifs([]);
-      return;
+      setStaffReplyNotifs([]);
+      return undefined;
     }
-    setReporterNotifs(loadStoredReporterNotifs(user.id));
-  }, [isReporterMode, user?.id]);
+
+    const controller = new AbortController();
+
+    if (isReporterMode) {
+      const stored = loadStoredNotifs(getReporterStorageKey(user.id));
+      setReporterNotifs(stored);
+      setStaffReplyNotifs([]);
+
+      if (stored.length > 0) {
+        api
+          .get('/api/v1/issues?mine=true&page=1&page_size=100', { signal: controller.signal })
+          .then((data) => {
+            const list = Array.isArray(data) ? data : data?.items || [];
+            const validIds = new Set(list.map((item) => Number(item.id)));
+            setReporterNotifs((prev) => {
+              const pruned = prev.filter((item) => validIds.has(Number(item.issue_id)));
+              if (pruned.length !== prev.length) {
+                saveStoredNotifs(getReporterStorageKey(user.id), pruned);
+              }
+              return pruned;
+            });
+          })
+          .catch(() => {
+            // Non-blocking
+          });
+      }
+    } else if (isStaffMode) {
+      const stored = loadStoredNotifs(getStaffReplyStorageKey(user.id)).filter((item) => !item.read);
+      setStaffReplyNotifs(stored);
+      setReporterNotifs([]);
+
+      if (stored.length > 0) {
+        api
+          .get('/api/v1/issues?exclude_status=done&page=1&page_size=100', {
+            signal: controller.signal,
+          })
+          .then((data) => {
+            const list = Array.isArray(data) ? data : data?.items || [];
+            const validIds = new Set(list.map((item) => Number(item.id)));
+            setStaffReplyNotifs((prev) => {
+              const pruned = prev.filter((item) => validIds.has(Number(item.issue_id)));
+              if (pruned.length !== prev.length) {
+                saveStoredNotifs(getStaffReplyStorageKey(user.id), pruned);
+              }
+              return pruned;
+            });
+          })
+          .catch(() => {
+            // Non-blocking
+          });
+      }
+    }
+
+    return () => controller.abort();
+  }, [isReporterMode, isStaffMode, user?.id]);
 
   // Fetch pending concerns for staff roles
   const fetchPending = useCallback(
@@ -129,6 +196,68 @@ export function NotificationBell() {
       const incoming = payload?.issue;
       if (!incoming) return;
 
+      // Handle live issue comment replies for both Staff and Reporter
+      if (payload.event === 'issue_commented') {
+        const comment = payload?.comment;
+        if (!comment || String(comment.author_id) === String(user.id)) return;
+
+        const timestamp = comment.created_at || new Date().toISOString();
+        const uid = `comment-${comment.id}`;
+
+        if (isReporterMode && String(incoming.reported_by_id) === String(user.id)) {
+          const entry = {
+            uid,
+            kind: 'comment',
+            issue_id: incoming.id,
+            issue_code: incoming.issue_code,
+            title: incoming.title,
+            status: incoming.status,
+            author_name: comment.author_name,
+            comment_preview: comment.body,
+            assigned_to_name: incoming.assigned_to_name || 'Any Available',
+            timestamp,
+            read: false,
+          };
+          setReporterNotifs((prev) => {
+            if (prev.some((item) => item.uid === uid)) return prev;
+            const next = [entry, ...prev].slice(0, MAX_REPORTER_NOTIFICATIONS);
+            saveStoredNotifs(getReporterStorageKey(user.id), next);
+            return next;
+          });
+          playAlertChime();
+          return;
+        }
+
+        if (isStaffMode) {
+          const isRelevantStaff =
+            user.role === 'super_admin' ||
+            incoming.assigned_to_id === null ||
+            String(incoming.assigned_to_id) === String(user.id);
+          if (!isRelevantStaff) return;
+
+          const entry = {
+            uid,
+            issue_id: incoming.id,
+            issue_code: incoming.issue_code,
+            title: incoming.title,
+            facility_name: incoming.facility_name,
+            author_name: comment.author_name,
+            comment_preview: comment.body,
+            timestamp,
+            read: false,
+          };
+          setStaffReplyNotifs((prev) => {
+            if (prev.some((item) => item.uid === uid)) return prev;
+            const next = [entry, ...prev].slice(0, 20);
+            saveStoredNotifs(getStaffReplyStorageKey(user.id), next);
+            return next;
+          });
+          playAlertChime();
+          return;
+        }
+        return;
+      }
+
       if (isStaffMode) {
         setPendingIssues((prev) => {
           const relevant = isRelevantPending(incoming, user);
@@ -151,6 +280,7 @@ export function NotificationBell() {
         const dedupeKey = `${incoming.id}-${incoming.status}-${incoming.assigned_to_id || 'none'}-${timestamp}`;
         const entry = {
           uid: dedupeKey,
+          kind: 'status',
           issue_id: incoming.id,
           issue_code: incoming.issue_code,
           title: incoming.title,
@@ -165,7 +295,7 @@ export function NotificationBell() {
             return prev;
           }
           const next = [entry, ...prev].slice(0, MAX_REPORTER_NOTIFICATIONS);
-          saveStoredReporterNotifs(user.id, next);
+          saveStoredNotifs(getReporterStorageKey(user.id), next);
           return next;
         });
 
@@ -231,6 +361,30 @@ export function NotificationBell() {
     [reporterNotifs]
   );
 
+  const unreadStaffReplyCount = useMemo(
+    () => staffReplyNotifs.filter((item) => !item.read).length,
+    [staffReplyNotifs]
+  );
+
+  // Combine pending concerns and unread staff replies sorted strictly newest-first
+  const combinedStaffFeed = useMemo(() => {
+    const unreadReplies = staffReplyNotifs
+      .filter((reply) => !reply.read)
+      .map((reply) => ({
+        kind: 'reply',
+        key: reply.uid,
+        sortTime: new Date(reply.timestamp || 0).getTime(),
+        data: reply,
+      }));
+    const pendingItems = sortedPendingIssues.map((issue) => ({
+      kind: 'pending',
+      key: `pending-${issue.id}`,
+      sortTime: new Date(issue.created_at || 0).getTime(),
+      data: issue,
+    }));
+    return [...unreadReplies, ...pendingItems].sort((a, b) => b.sortTime - a.sortTime);
+  }, [staffReplyNotifs, sortedPendingIssues]);
+
   async function handleConfirmAcknowledge() {
     if (!confirmTarget) return;
     setAcknowledging(true);
@@ -252,7 +406,7 @@ export function NotificationBell() {
     if (!user?.id) return;
     setReporterNotifs((prev) => {
       const next = prev.map((item) => ({ ...item, read: true }));
-      saveStoredReporterNotifs(user.id, next);
+      saveStoredNotifs(getReporterStorageKey(user.id), next);
       return next;
     });
   }
@@ -260,24 +414,58 @@ export function NotificationBell() {
   function handleClearReporterNotifs() {
     if (!user?.id) return;
     setReporterNotifs([]);
-    saveStoredReporterNotifs(user.id, []);
+    saveStoredNotifs(getReporterStorageKey(user.id), []);
   }
 
-  function handleOpenReporterNotif(uid) {
+  function handleOpenReporterNotif(item) {
     if (user?.id) {
       setReporterNotifs((prev) => {
-        const next = prev.map((item) => (item.uid === uid ? { ...item, read: true } : item));
-        saveStoredReporterNotifs(user.id, next);
+        const next = prev.map((entry) =>
+          entry.uid === item.uid ? { ...entry, read: true } : entry
+        );
+        saveStoredNotifs(getReporterStorageKey(user.id), next);
         return next;
       });
     }
     setOpen(false);
-    navigate('/my-issues');
+    const params = new URLSearchParams({ issue: String(item.issue_id) });
+    if (item.issue_code) params.set('code', item.issue_code);
+    if (item.kind === 'comment') params.set('replies', '1');
+    navigate(`/my-issues?${params.toString()}`);
+  }
+
+  function handleOpenStaffReplyNotif(reply) {
+    if (user?.id) {
+      setStaffReplyNotifs((prev) => {
+        const next = prev.filter((entry) => entry.uid !== reply.uid);
+        saveStoredNotifs(getStaffReplyStorageKey(user.id), next);
+        return next;
+      });
+    }
+    setOpen(false);
+    const params = new URLSearchParams({ issue: String(reply.issue_id) });
+    if (reply.issue_code) params.set('code', reply.issue_code);
+    navigate(`/dashboard?${params.toString()}`);
+  }
+
+  function handleOpenPendingIssue(issue) {
+    setOpen(false);
+    const params = new URLSearchParams({ issue: String(issue.id) });
+    if (issue.issue_code) params.set('code', issue.issue_code);
+    navigate(`/dashboard?${params.toString()}`);
+  }
+
+  function handleClearStaffReplyNotifs() {
+    if (!user?.id) return;
+    setStaffReplyNotifs([]);
+    saveStoredNotifs(getStaffReplyStorageKey(user.id), []);
   }
 
   if (!isVisible) return null;
 
-  const badgeCount = isStaffMode ? sortedPendingIssues.length : unreadReporterCount;
+  const badgeCount = isStaffMode
+    ? sortedPendingIssues.length + unreadStaffReplyCount
+    : unreadReporterCount;
   const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
 
   return (
@@ -316,6 +504,18 @@ export function NotificationBell() {
               <span className="notif-popover__count mono">{badgeCount}</span>
             </div>
 
+            {isStaffMode && unreadStaffReplyCount > 0 && (
+              <div className="notif-popover__header-actions">
+                <button
+                  type="button"
+                  className="notif-popover__header-btn"
+                  onClick={handleClearStaffReplyNotifs}
+                >
+                  Clear replies
+                </button>
+              </div>
+            )}
+
             {isReporterMode && reporterNotifs.length > 0 && (
               <div className="notif-popover__header-actions">
                 {unreadReporterCount > 0 && (
@@ -341,7 +541,7 @@ export function NotificationBell() {
 
           <div className="notif-popover__body">
             {isStaffMode ? (
-              loading && sortedPendingIssues.length === 0 ? (
+              loading && combinedStaffFeed.length === 0 ? (
                 <div className="notif-popover__padded">
                   <LoadingSkeleton rows={3} height={36} />
                 </div>
@@ -352,34 +552,76 @@ export function NotificationBell() {
                     Retry
                   </Button>
                 </div>
-              ) : sortedPendingIssues.length === 0 ? (
+              ) : combinedStaffFeed.length === 0 ? (
                 <div className="notif-popover__empty">
-                  All caught up — no pending concerns right now.
+                  All caught up — no pending concerns or new replies right now.
                 </div>
               ) : (
                 <ul className="notif-popover__list">
-                  {sortedPendingIssues.map((issue) => {
+                  {combinedStaffFeed.map((entry) => {
+                    if (entry.kind === 'reply') {
+                      const reply = entry.data;
+                      return (
+                        <li
+                          key={entry.key}
+                          className="notif-item notif-item--clickable notif-item--unread"
+                        >
+                          <button
+                            type="button"
+                            className="notif-item__click-area"
+                            onClick={() => handleOpenStaffReplyNotif(reply)}
+                          >
+                            <div className="notif-item__top">
+                              <div className="notif-item__ids">
+                                <span className="notif-item__unread-dot" aria-hidden="true" />
+                                <span className="notif-item__code mono">{reply.issue_code}</span>
+                                <span className="notif-item__tag notif-item__tag--reply">
+                                  <MessageSquare size={10} aria-hidden="true" />
+                                  <span>New Reply</span>
+                                </span>
+                              </div>
+                              <span className="notif-item__time mono">
+                                <Clock size={11} aria-hidden="true" />
+                                <span>{formatTime(reply.timestamp)}</span>
+                              </span>
+                            </div>
+                            <div className="notif-item__summary">{reply.title}</div>
+                            <div className="notif-item__reply-preview">
+                              <strong>{reply.author_name}:</strong> {reply.comment_preview}
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    }
+
+                    const issue = entry.data;
                     const isMine = String(issue.assigned_to_id) === String(user?.id);
                     return (
-                      <li key={issue.id} className="notif-item">
-                        <div className="notif-item__top">
-                          <div className="notif-item__ids">
-                            <span className="notif-item__code mono">{issue.issue_code}</span>
-                            {isMine ? (
-                              <span className="notif-item__tag notif-item__tag--mine">
-                                Assigned to You
-                              </span>
-                            ) : issue.assigned_to_id === null ? (
-                              <span className="notif-item__tag">Unassigned</span>
-                            ) : null}
+                      <li key={entry.key} className="notif-item">
+                        <button
+                          type="button"
+                          className="notif-item__click-area"
+                          onClick={() => handleOpenPendingIssue(issue)}
+                        >
+                          <div className="notif-item__top">
+                            <div className="notif-item__ids">
+                              <span className="notif-item__code mono">{issue.issue_code}</span>
+                              {isMine ? (
+                                <span className="notif-item__tag notif-item__tag--mine">
+                                  Assigned to You
+                                </span>
+                              ) : issue.assigned_to_id === null ? (
+                                <span className="notif-item__tag">Unassigned</span>
+                              ) : null}
+                            </div>
+                            <span className="notif-item__time mono">
+                              <Clock size={11} aria-hidden="true" />
+                              <span>{formatTime(issue.created_at)}</span>
+                            </span>
                           </div>
-                          <span className="notif-item__time mono">
-                            <Clock size={11} aria-hidden="true" />
-                            <span>{formatTime(issue.created_at)}</span>
-                          </span>
-                        </div>
 
-                        <div className="notif-item__summary">{issue.title}</div>
+                          <div className="notif-item__summary">{issue.title}</div>
+                        </button>
 
                         <div className="notif-item__footer">
                           <span className="notif-item__facility">
@@ -422,13 +664,20 @@ export function NotificationBell() {
                     <button
                       type="button"
                       className="notif-item__click-area"
-                      onClick={() => handleOpenReporterNotif(item.uid)}
+                      onClick={() => handleOpenReporterNotif(item)}
                     >
                       <div className="notif-item__top">
                         <div className="notif-item__ids">
                           {!item.read && <span className="notif-item__unread-dot" aria-hidden="true" />}
                           <span className="notif-item__code mono">{item.issue_code}</span>
-                          <StatusBadge status={item.status} />
+                          {item.kind === 'comment' ? (
+                            <span className="notif-item__tag notif-item__tag--reply">
+                              <MessageSquare size={10} aria-hidden="true" />
+                              <span>New Reply</span>
+                            </span>
+                          ) : (
+                            <StatusBadge status={item.status} />
+                          )}
                         </div>
                         <span className="notif-item__time mono">
                           <Clock size={11} aria-hidden="true" />
@@ -438,12 +687,18 @@ export function NotificationBell() {
 
                       <div className="notif-item__summary">{item.title}</div>
 
-                      <div className="notif-item__footer">
-                        <span className="notif-item__facility">
-                          <UserCheck size={12} aria-hidden="true" />
-                          <span>Handled by {item.assigned_to_name}</span>
-                        </span>
-                      </div>
+                      {item.kind === 'comment' ? (
+                        <div className="notif-item__reply-preview">
+                          <strong>{item.author_name}:</strong> {item.comment_preview}
+                        </div>
+                      ) : (
+                        <div className="notif-item__footer">
+                          <span className="notif-item__facility">
+                            <UserCheck size={12} aria-hidden="true" />
+                            <span>Handled by {item.assigned_to_name}</span>
+                          </span>
+                        </div>
+                      )}
                     </button>
                   </li>
                 ))}

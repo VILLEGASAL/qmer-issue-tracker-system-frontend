@@ -1,5 +1,7 @@
-import { Building2, Clock, User, UserCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Building2, ChevronDown, ChevronUp, Clock, MessageSquare, User, UserCheck } from 'lucide-react';
 import { StatusBadge } from '../ui/StatusBadge.jsx';
+import { IssueCommentsPanel } from './IssueCommentsPanel.jsx';
 import { MediaGallery } from './MediaGallery.jsx';
 import './IssueCard.css';
 
@@ -30,9 +32,27 @@ export function IssueCard({
   isAssignedToMe = false,
   onRequestStatusChange,
   onRequestAssignChange,
+  defaultRepliesOpen = false,
+  autoFocusCard = false,
 }) {
+  const [commentsOpen, setCommentsOpen] = useState(defaultRepliesOpen);
+  const cardRef = useRef(null);
+
+  useEffect(() => {
+    if (defaultRepliesOpen) {
+      setCommentsOpen(true);
+    }
+  }, [defaultRepliesOpen]);
+
+  useEffect(() => {
+    if (autoFocusCard) {
+      cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [autoFocusCard]);
+
   return (
     <article
+      ref={cardRef}
       className={`issue-card ${issue.status === 'pending' ? 'issue-card--pending' : ''} ${
         isAssignedToMe ? 'issue-card--mine' : ''
       }`}
@@ -79,6 +99,25 @@ export function IssueCard({
         )}
 
         <MediaGallery attachments={issue.attachments} />
+
+        <div className="issue-card__replies-bar">
+          <button
+            type="button"
+            className="issue-card__replies-toggle"
+            onClick={() => setCommentsOpen((prev) => !prev)}
+            aria-expanded={commentsOpen}
+          >
+            <MessageSquare size={13} aria-hidden="true" />
+            <span>{commentsOpen ? 'Hide Replies & Clarifications' : 'Replies & Clarifications'}</span>
+            {commentsOpen ? (
+              <ChevronUp size={13} aria-hidden="true" />
+            ) : (
+              <ChevronDown size={13} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        {commentsOpen && <IssueCommentsPanel issue={issue} />}
       </div>
 
       {canOperate && (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { FilePlus2, RefreshCw, Search } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -14,7 +14,12 @@ import './MySubmissionsPage.css';
 
 export function MySubmissionsPage() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const { subscribeIssueEvents, subscribeReconnect } = useLiveStream();
+
+  const targetIssueId = Number(searchParams.get('issue')) || null;
+  const targetCode = searchParams.get('code') || '';
+  const openRepliesFlag = searchParams.get('replies') === '1';
 
   const [issues, setIssues] = useState([]);
   const [total, setTotal] = useState(0);
@@ -36,6 +41,15 @@ export function MySubmissionsPage() {
     }, 250);
     return () => window.clearTimeout(id);
   }, [searchQuery]);
+
+  useEffect(() => {
+    if (targetCode) {
+      setSearchQuery(targetCode);
+      setDebouncedSearch(targetCode);
+      setStatusFilter('all');
+      setPage(1);
+    }
+  }, [targetCode]);
 
   const fetchMyIssues = useCallback(
     async (signal) => {
@@ -201,7 +215,13 @@ export function MySubmissionsPage() {
         <>
           <section className="my-submissions-feed" aria-label="Submitted concerns list">
             {issues.map((issue) => (
-              <IssueCard key={issue.id} issue={issue} canOperate={false} />
+              <IssueCard
+                key={issue.id}
+                issue={issue}
+                canOperate={false}
+                defaultRepliesOpen={targetIssueId === issue.id && openRepliesFlag}
+                autoFocusCard={targetIssueId === issue.id}
+              />
             ))}
           </section>
 

@@ -165,7 +165,11 @@ export function LiveStreamProvider({ children }) {
 
           if (payload.event === 'presence_updated') {
             mergeOnlinePresence(payload.online_staff || []);
-          } else if (payload.event === 'issue_created' || payload.event === 'issue_updated') {
+          } else if (
+            payload.event === 'issue_created' ||
+            payload.event === 'issue_updated' ||
+            payload.event === 'issue_commented'
+          ) {
             issueListenersRef.current.forEach((cb) => {
               try {
                 cb(payload);
