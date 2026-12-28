@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Building2, ChevronDown, ChevronUp, Clock, MessageSquare, User, UserCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  Building2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  MessageSquare,
+  User,
+  UserCheck,
+} from 'lucide-react';
 import { StatusBadge } from '../ui/StatusBadge.jsx';
 import { IssueCommentsPanel } from './IssueCommentsPanel.jsx';
 import { MediaGallery } from './MediaGallery.jsx';
@@ -55,11 +64,17 @@ export function IssueCard({
       ref={cardRef}
       className={`issue-card ${issue.status === 'pending' ? 'issue-card--pending' : ''} ${
         isAssignedToMe ? 'issue-card--mine' : ''
-      }`}
+      } ${issue.is_urgent ? 'issue-card--urgent' : ''}`}
     >
       <header className="issue-card__header">
         <div className="issue-card__identity">
           <span className="issue-card__code mono">{issue.issue_code}</span>
+          {issue.is_urgent && (
+            <span className="issue-card__urgent-tag">
+              <AlertTriangle size={11} aria-hidden="true" />
+              <span>URGENT</span>
+            </span>
+          )}
           <StatusBadge status={issue.status} />
           {isAssignedToMe && <span className="issue-card__mine-tag">Assigned to Me</span>}
         </div>

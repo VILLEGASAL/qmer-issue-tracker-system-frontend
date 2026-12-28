@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   Building2,
   Clock,
   Eye,
@@ -145,6 +146,7 @@ export function DashboardPage() {
   // Filters
   const [scopeFilter, setScopeFilter] = useState(() => (canOperate ? 'me' : 'all')); // 'me' | 'all' | 'unassigned'
   const [statusFilter, setStatusFilter] = useState('all');
+  const [urgentOnly, setUrgentOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
@@ -204,6 +206,7 @@ export function DashboardPage() {
         if (scopeFilter === 'me') params.set('assigned_to', 'me');
         if (scopeFilter === 'unassigned') params.set('assigned_to', 'unassigned');
         if (statusFilter !== 'all') params.set('status', statusFilter);
+        if (urgentOnly) params.set('is_urgent', 'true');
         if (debouncedSearch) params.set('search', debouncedSearch);
 
         const [issueData, statsData] = await Promise.all([
@@ -225,7 +228,7 @@ export function DashboardPage() {
         }
       }
     },
-    [page, pageSize, scopeFilter, statusFilter, debouncedSearch]
+    [page, pageSize, scopeFilter, statusFilter, urgentOnly, debouncedSearch]
   );
 
   useEffect(() => {
@@ -384,6 +387,7 @@ export function DashboardPage() {
   function clearFilters() {
     setScopeFilter(isTrainer ? 'me' : 'all');
     setStatusFilter('all');
+    setUrgentOnly(false);
     setSearchQuery('');
     setDebouncedSearch('');
     setPage(1);
@@ -528,6 +532,22 @@ export function DashboardPage() {
             <option value="forwarded_to_programmers">Forwarded to Programmers</option>
           </select>
 
+          <button
+            type="button"
+            className={`dashboard-urgent-toggle ${
+              urgentOnly ? 'dashboard-urgent-toggle--active' : ''
+            }`}
+            onClick={() => {
+              setUrgentOnly((prev) => !prev);
+              setPage(1);
+            }}
+            aria-pressed={urgentOnly}
+            title="Show only concerns marked as Urgent"
+          >
+            <AlertTriangle size={13} aria-hidden="true" />
+            <span>Urgent Only</span>
+          </button>
+
           <Button
             variant={soundEnabled && !audioUnlocked ? 'primary' : 'secondary'}
             size="sm"
@@ -615,11 +635,19 @@ export function DashboardPage() {
             return (
               <article
                 key={issue.id}
-                className={`grid-issue-card grid-issue-card--${issue.status}`}
+                className={`grid-issue-card grid-issue-card--${issue.status} ${
+                  issue.is_urgent ? 'grid-issue-card--urgent' : ''
+                }`}
               >
                 <header className="grid-issue-card__header">
                   <div className="grid-issue-card__ids">
                     <span className="grid-issue-card__code mono">{issue.issue_code}</span>
+                    {issue.is_urgent && (
+                      <span className="grid-issue-card__urgent">
+                        <AlertTriangle size={10} aria-hidden="true" />
+                        <span>URGENT</span>
+                      </span>
+                    )}
                     <StatusBadge status={issue.status} />
                     {isMine && <span className="grid-issue-card__mine">Mine</span>}
                   </div>

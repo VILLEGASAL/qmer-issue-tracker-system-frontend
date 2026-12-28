@@ -172,6 +172,22 @@
   background-color: var(--color-info-bg);
 }
 
+.notif-item--urgent {
+  background-color: var(--color-danger-bg);
+  border-left: 3px solid var(--color-danger);
+}
+
+.notif-item__tag--urgent {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background-color: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-text-on-dark);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
 .notif-item__click-area {
   width: 100%;
   padding: var(--space-3) var(--space-4);

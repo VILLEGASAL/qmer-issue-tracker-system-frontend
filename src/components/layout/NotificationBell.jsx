@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   Bell,
   Building2,
   CheckCheck,
@@ -397,6 +398,9 @@ export function NotificationBell() {
 
   const sortedPendingIssues = useMemo(() => {
     return [...pendingIssues].sort((a, b) => {
+      const aUrgent = Boolean(a.is_urgent);
+      const bUrgent = Boolean(b.is_urgent);
+      if (aUrgent !== bUrgent) return aUrgent ? -1 : 1;
       const aMine = String(a.assigned_to_id) === String(user?.id);
       const bMine = String(b.assigned_to_id) === String(user?.id);
       if (aMine !== bMine) return aMine ? -1 : 1;
@@ -414,23 +418,28 @@ export function NotificationBell() {
     [staffReplyNotifs]
   );
 
-  // Combine pending concerns and unread staff replies sorted strictly newest-first
+  // Combine pending concerns and unread staff replies (urgent pending pinned first, then newest-first)
   const combinedStaffFeed = useMemo(() => {
     const unreadReplies = staffReplyNotifs
       .filter((reply) => !reply.read)
       .map((reply) => ({
         kind: 'reply',
         key: reply.uid,
+        isUrgent: false,
         sortTime: new Date(reply.timestamp || 0).getTime(),
         data: reply,
       }));
     const pendingItems = sortedPendingIssues.map((issue) => ({
       kind: 'pending',
       key: `pending-${issue.id}`,
+      isUrgent: Boolean(issue.is_urgent),
       sortTime: new Date(issue.created_at || 0).getTime(),
       data: issue,
     }));
-    return [...unreadReplies, ...pendingItems].sort((a, b) => b.sortTime - a.sortTime);
+    return [...unreadReplies, ...pendingItems].sort((a, b) => {
+      if (a.isUrgent !== b.isUrgent) return a.isUrgent ? -1 : 1;
+      return b.sortTime - a.sortTime;
+    });
   }, [staffReplyNotifs, sortedPendingIssues]);
 
   async function handleConfirmAcknowledge() {
@@ -654,7 +663,10 @@ export function NotificationBell() {
                     const issue = entry.data;
                     const isMine = String(issue.assigned_to_id) === String(user?.id);
                     return (
-                      <li key={entry.key} className="notif-item">
+                      <li
+                        key={entry.key}
+                        className={`notif-item ${issue.is_urgent ? 'notif-item--urgent' : ''}`}
+                      >
                         <button
                           type="button"
                           className="notif-item__click-area"
@@ -663,6 +675,12 @@ export function NotificationBell() {
                           <div className="notif-item__top">
                             <div className="notif-item__ids">
                               <span className="notif-item__code mono">{issue.issue_code}</span>
+                              {issue.is_urgent && (
+                                <span className="notif-item__tag notif-item__tag--urgent">
+                                  <AlertTriangle size={10} aria-hidden="true" />
+                                  <span>URGENT</span>
+                                </span>
+                              )}
                               {isMine ? (
                                 <span className="notif-item__tag notif-item__tag--mine">
                                   Assigned to You

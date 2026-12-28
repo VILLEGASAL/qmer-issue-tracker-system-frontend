@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, Clock, User, UserCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Building2, Clock, User, UserCheck } from 'lucide-react';
 import { StaffSearchSelect } from '../ui/StaffSearchSelect.jsx';
 import { StatusBadge } from '../ui/StatusBadge.jsx';
 import { IssueCommentsPanel } from './IssueCommentsPanel.jsx';
@@ -61,6 +61,12 @@ export function IssueDetailInspector({
       <header className="issue-inspector__header">
         <div className="issue-inspector__identity">
           {!embedded && <span className="issue-inspector__code mono">{issue.issue_code}</span>}
+          {issue.is_urgent && (
+            <span className="issue-inspector__urgent-tag">
+              <AlertTriangle size={11} aria-hidden="true" />
+              <span>URGENT</span>
+            </span>
+          )}
           <StatusBadge status={issue.status} />
           {isAssignedToMe && <span className="issue-inspector__mine-tag">Assigned to Me</span>}
         </div>

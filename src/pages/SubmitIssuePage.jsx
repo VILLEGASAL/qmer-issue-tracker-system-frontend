@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   Building2,
   Check,
   ClipboardList,
@@ -46,6 +47,7 @@ export function SubmitIssuePage() {
   const [assignedToId, setAssignedToId] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [isUrgent, setIsUrgent] = useState(false);
   const [attachments, setAttachments] = useState([]);
 
   const [fieldErrors, setFieldErrors] = useState({});
@@ -135,6 +137,7 @@ export function SubmitIssuePage() {
         assigned_to_id: assignedToId || null,
         title: title.trim().toUpperCase(),
         description: description.trim().toUpperCase(),
+        is_urgent: isUrgent,
       });
 
       let attachmentWarning = '';
@@ -158,6 +161,7 @@ export function SubmitIssuePage() {
       setTitle('');
       setDescription('');
       setAssignedToId('');
+      setIsUrgent(false);
       setAttachments([]);
       setFieldErrors({});
       setConfirmOpen(false);
@@ -460,6 +464,34 @@ export function SubmitIssuePage() {
             </div>
 
             <div className="submit-form-footer">
+              <label
+                htmlFor="issue-urgent-toggle"
+                className={`submit-urgent-card ${isUrgent ? 'submit-urgent-card--active' : ''}`}
+              >
+                <input
+                  id="issue-urgent-toggle"
+                  type="checkbox"
+                  className="submit-urgent-card__checkbox"
+                  checked={isUrgent}
+                  onChange={(e) => setIsUrgent(e.target.checked)}
+                  disabled={submitting}
+                />
+                <span className="submit-urgent-card__body">
+                  <span className="submit-urgent-card__title">
+                    <AlertTriangle
+                      size={14}
+                      className="submit-urgent-card__icon"
+                      aria-hidden="true"
+                    />
+                    <span>Mark this concern as URGENT</span>
+                  </span>
+                  <span className="submit-urgent-card__helper">
+                    Only check this if patient care, admission, pharmacy, or PhilHealth discharge is
+                    completely blocked.
+                  </span>
+                </span>
+              </label>
+
               <Button
                 type="submit"
                 form="submit-concern-form"
@@ -510,13 +542,21 @@ export function SubmitIssuePage() {
 
       <ConfirmDialog
         isOpen={confirmOpen}
-        title="Send This Concern?"
+        title={isUrgent ? 'Send Urgent Concern?' : 'Send This Concern?'}
         confirmLabel={submitting && submitStatusText ? submitStatusText : 'Yes, Send Concern'}
         confirmVariant="primary"
         loading={submitting}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={handleConfirmSubmit}
       >
+        {isUrgent && (
+          <div className="submit-confirm-urgent-callout">
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span>
+              Marked as <strong>URGENT</strong> — pinned to the top of the support queue.
+            </span>
+          </div>
+        )}
         Send <strong>{title.trim()}</strong> for <strong>{facilityName.trim()}</strong> to{' '}
         <strong>
           {selectedStaff

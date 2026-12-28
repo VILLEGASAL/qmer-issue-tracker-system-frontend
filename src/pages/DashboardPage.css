@@ -194,6 +194,38 @@
   font-weight: 600;
 }
 
+.dashboard-urgent-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-danger-border);
+  background-color: var(--color-bg-surface);
+  color: var(--color-danger);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.dashboard-urgent-toggle:hover {
+  background-color: var(--color-danger-bg);
+}
+
+.dashboard-urgent-toggle--active {
+  background-color: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-text-on-dark);
+}
+
+.dashboard-urgent-toggle--active:hover {
+  background-color: #991b1b;
+  border-color: #991b1b;
+}
+
 /* Option 3: Structured 2-Column Card Grid */
 .dashboard-card-grid {
   display: grid;
@@ -238,6 +270,16 @@
   border-left-color: var(--color-teal-accent);
 }
 
+.grid-issue-card--urgent {
+  border-color: var(--color-danger-border);
+  box-shadow: 0 2px 8px rgba(185, 28, 28, 0.08);
+}
+
+.grid-issue-card--urgent .grid-issue-card__header {
+  background-color: var(--color-danger-bg);
+  border-bottom-color: var(--color-danger-border);
+}
+
 .grid-issue-card__header {
   display: flex;
   align-items: center;
@@ -260,6 +302,19 @@
   font-size: var(--text-xs);
   font-weight: 700;
   color: var(--color-navy-primary);
+}
+
+.grid-issue-card__urgent {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-danger);
+  color: var(--color-text-on-dark);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .grid-issue-card__mine {

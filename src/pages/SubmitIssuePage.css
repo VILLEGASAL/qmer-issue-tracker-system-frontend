@@ -208,8 +208,88 @@
 }
 
 .submit-form-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border-default);
+}
+
+.submit-urgent-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-default);
+  background-color: var(--color-bg-canvas);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.submit-urgent-card:hover {
+  border-color: var(--color-danger-border);
+  background-color: var(--color-danger-bg);
+}
+
+.submit-urgent-card--active {
+  border-color: var(--color-danger);
+  background-color: var(--color-danger-bg);
+  box-shadow: 0 0 0 2px rgba(185, 28, 28, 0.14);
+}
+
+.submit-urgent-card__checkbox {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--color-danger);
+  cursor: pointer;
+}
+
+.submit-urgent-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.submit-urgent-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-navy-primary);
+}
+
+.submit-urgent-card--active .submit-urgent-card__title {
+  color: var(--color-danger);
+}
+
+.submit-urgent-card__icon {
+  color: var(--color-danger);
+  flex-shrink: 0;
+}
+
+.submit-urgent-card__helper {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+.submit-confirm-urgent-callout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-danger-bg);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger);
+  font-size: var(--text-xs);
+  line-height: 1.4;
 }
 
 .submit-form-footer__btn {
