@@ -34,25 +34,33 @@ function injectProductionCsp() {
   };
 }
 
+const NGROK_ALLOWED_HOSTS = ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.io'];
+
+const API_WS_PROXY = {
+  '/api': {
+    target: 'http://127.0.0.1:5000',
+    changeOrigin: true,
+  },
+  '/ws': {
+    target: 'ws://127.0.0.1:5000',
+    ws: true,
+    changeOrigin: true,
+  },
+};
+
 export default defineConfig({
   plugins: [react(), injectProductionCsp()],
   server: {
     port: 3000,
     host: true,
+    allowedHosts: NGROK_ALLOWED_HOSTS,
     headers: SECURITY_HEADERS,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:5000',
-        changeOrigin: true,
-      },
-      '/ws': {
-        target: 'ws://127.0.0.1:5000',
-        ws: true,
-        changeOrigin: true,
-      },
-    },
+    proxy: API_WS_PROXY,
   },
   preview: {
+    host: true,
+    allowedHosts: NGROK_ALLOWED_HOSTS,
     headers: SECURITY_HEADERS,
+    proxy: API_WS_PROXY,
   },
 });
