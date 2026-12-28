@@ -273,6 +273,50 @@ export function NotificationBell() {
             ? prev.map((item) => (item.id === incoming.id ? incoming : item))
             : [incoming, ...prev];
         });
+
+        // Play notification sound (and add clickable bell alert) when an issue is
+        // reassigned/forwarded to this Support Staff, Admin, or Trainer.
+        if (
+          payload.event === 'issue_updated' &&
+          payload.reassigned === true &&
+          String(payload.reassigned_by_id || '') !== String(user.id)
+        ) {
+          const assignedToMe = String(incoming.assigned_to_id || '') === String(user.id);
+          const forwardedToAnySupport =
+            incoming.assigned_to_id === null &&
+            (user.role === 'support' || user.role === 'admin');
+
+          if (assignedToMe || forwardedToAnySupport) {
+            playAlertChime();
+
+            // If it isn't already in Pending Concerns, surface a clickable bell entry too.
+            if (incoming.status !== 'pending') {
+              const timestamp = incoming.updated_at || new Date().toISOString();
+              const uid = `reassigned-${incoming.id}-${timestamp}`;
+              const actorName = payload.reassigned_by_name || 'STAFF';
+              const entry = {
+                uid,
+                kind: 'reassigned',
+                issue_id: incoming.id,
+                issue_code: incoming.issue_code,
+                title: incoming.title,
+                facility_name: incoming.facility_name,
+                author_name: actorName,
+                comment_preview: assignedToMe
+                  ? 'ASSIGNED THIS CONCERN TO YOU'
+                  : 'FORWARDED THIS CONCERN TO ANY AVAILABLE SUPPORT',
+                timestamp,
+                read: false,
+              };
+              setStaffReplyNotifs((prev) => {
+                if (prev.some((item) => item.uid === uid)) return prev;
+                const next = [entry, ...prev].slice(0, 20);
+                saveStoredNotifs(getStaffReplyStorageKey(user.id), next);
+                return next;
+              });
+            }
+          }
+        }
       }
 
       if (
@@ -580,8 +624,17 @@ export function NotificationBell() {
                                 <span className="notif-item__unread-dot" aria-hidden="true" />
                                 <span className="notif-item__code mono">{reply.issue_code}</span>
                                 <span className="notif-item__tag notif-item__tag--reply">
-                                  <MessageSquare size={10} aria-hidden="true" />
-                                  <span>New Reply</span>
+                                  {reply.kind === 'reassigned' ? (
+                                    <>
+                                      <UserCheck size={10} aria-hidden="true" />
+                                      <span>Forwarded</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <MessageSquare size={10} aria-hidden="true" />
+                                      <span>New Reply</span>
+                                    </>
+                                  )}
                                 </span>
                               </div>
                               <span className="notif-item__time mono">
