@@ -58,6 +58,7 @@ export function MySubmissionsPage() {
       try {
         const params = new URLSearchParams({
           mine: 'true',
+          exclude_status: 'done',
           page: String(page),
           page_size: String(pageSize),
         });
@@ -121,7 +122,8 @@ export function MySubmissionsPage() {
             <span className="my-submissions-page__count mono">{total} total</span>
           </div>
           <p className="my-submissions-page__subtext">
-            Track the live status of EMR concerns you have submitted.
+            Track the live status of active EMR concerns you have submitted. Resolved concerns move
+            automatically to Archived Issues.
           </p>
         </div>
 
@@ -178,12 +180,11 @@ export function MySubmissionsPage() {
           }}
           aria-label="Filter by status"
         >
-          <option value="all">All Statuses</option>
+          <option value="all">All Active Statuses</option>
           <option value="pending">Pending</option>
           <option value="acknowledged">Acknowledged</option>
           <option value="currently_working">Currently Working</option>
           <option value="forwarded_to_programmers">Forwarded to Programmers</option>
-          <option value="done">Done (Resolved)</option>
         </select>
       </div>
 

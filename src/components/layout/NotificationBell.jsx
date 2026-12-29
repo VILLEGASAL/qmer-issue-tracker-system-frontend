@@ -531,6 +531,10 @@ export function NotificationBell() {
       });
     }
     setOpen(false);
+    if (item.kind === 'status' && item.status === 'done') {
+      navigate('/archived');
+      return;
+    }
     const params = new URLSearchParams({ issue: String(item.issue_id) });
     if (item.issue_code) params.set('code', item.issue_code);
     if (item.kind === 'comment') params.set('replies', '1');
@@ -549,6 +553,10 @@ export function NotificationBell() {
     const params = new URLSearchParams({ issue: String(reply.issue_id) });
     if (reply.issue_code) params.set('code', reply.issue_code);
     if (reply.openInMyIssues) {
+      if (reply.kind === 'status' && reply.status === 'done') {
+        navigate('/archived');
+        return;
+      }
       if (reply.kind === 'comment') params.set('replies', '1');
       navigate(`/my-issues?${params.toString()}`);
       return;
