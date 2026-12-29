@@ -553,7 +553,8 @@ export function SubmitIssuePage() {
           <div className="submit-confirm-urgent-callout">
             <AlertTriangle size={14} aria-hidden="true" />
             <span>
-              Marked as <strong>URGENT</strong> — pinned to the top of the support queue.
+              Marked as <strong>URGENT</strong> — highlighted with an urgent badge for the support
+              team.
             </span>
           </div>
         )}

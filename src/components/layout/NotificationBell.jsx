@@ -410,16 +410,10 @@ export function NotificationBell() {
   }, [open, confirmTarget]);
 
   const sortedPendingIssues = useMemo(() => {
-    return [...pendingIssues].sort((a, b) => {
-      const aUrgent = Boolean(a.is_urgent);
-      const bUrgent = Boolean(b.is_urgent);
-      if (aUrgent !== bUrgent) return aUrgent ? -1 : 1;
-      const aMine = String(a.assigned_to_id) === String(user?.id);
-      const bMine = String(b.assigned_to_id) === String(user?.id);
-      if (aMine !== bMine) return aMine ? -1 : 1;
-      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-    });
-  }, [pendingIssues, user?.id]);
+    return [...pendingIssues].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }, [pendingIssues]);
 
   const unreadReporterCount = useMemo(
     () => reporterNotifs.filter((item) => !item.read).length,
@@ -431,28 +425,23 @@ export function NotificationBell() {
     [staffReplyNotifs]
   );
 
-  // Combine pending concerns and unread staff replies (urgent pending pinned first, then newest-first)
+  // Combine pending concerns and unread staff replies sorted strictly newest-first
   const combinedStaffFeed = useMemo(() => {
     const unreadReplies = staffReplyNotifs
       .filter((reply) => !reply.read)
       .map((reply) => ({
         kind: 'reply',
         key: reply.uid,
-        isUrgent: false,
         sortTime: new Date(reply.timestamp || 0).getTime(),
         data: reply,
       }));
     const pendingItems = sortedPendingIssues.map((issue) => ({
       kind: 'pending',
       key: `pending-${issue.id}`,
-      isUrgent: Boolean(issue.is_urgent),
       sortTime: new Date(issue.created_at || 0).getTime(),
       data: issue,
     }));
-    return [...unreadReplies, ...pendingItems].sort((a, b) => {
-      if (a.isUrgent !== b.isUrgent) return a.isUrgent ? -1 : 1;
-      return b.sortTime - a.sortTime;
-    });
+    return [...unreadReplies, ...pendingItems].sort((a, b) => b.sortTime - a.sortTime);
   }, [staffReplyNotifs, sortedPendingIssues]);
 
   async function handleConfirmAcknowledge() {
