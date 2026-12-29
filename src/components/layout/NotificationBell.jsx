@@ -142,13 +142,20 @@ export function NotificationBell() {
       setReporterNotifs([]);
 
       if (stored.length > 0) {
-        api
-          .get('/api/v1/issues?exclude_status=done&page=1&page_size=100', {
+        Promise.all([
+          api.get('/api/v1/issues?exclude_status=done&page=1&page_size=100', {
             signal: controller.signal,
-          })
-          .then((data) => {
-            const list = Array.isArray(data) ? data : data?.items || [];
-            const validIds = new Set(list.map((item) => Number(item.id)));
+          }),
+          api.get('/api/v1/issues?mine=true&page=1&page_size=100', {
+            signal: controller.signal,
+          }),
+        ])
+          .then(([activeData, mineData]) => {
+            const activeList = Array.isArray(activeData) ? activeData : activeData?.items || [];
+            const mineList = Array.isArray(mineData) ? mineData : mineData?.items || [];
+            const validIds = new Set(
+              [...activeList, ...mineList].map((item) => Number(item.id))
+            );
             setStaffReplyNotifs((prev) => {
               const pruned = prev.filter((item) => validIds.has(Number(item.issue_id)));
               if (pruned.length !== prev.length) {
@@ -235,20 +242,25 @@ export function NotificationBell() {
         }
 
         if (isStaffMode) {
+          const isMySubmission = String(incoming.reported_by_id) === String(user.id);
+          const isAssignedToMe = String(incoming.assigned_to_id) === String(user.id);
           const isRelevantStaff =
             user.role === 'super_admin' ||
-            String(incoming.assigned_to_id) === String(user.id) ||
+            isAssignedToMe ||
+            isMySubmission ||
             (user.role !== 'trainer' && incoming.assigned_to_id === null);
           if (!isRelevantStaff) return;
 
           const entry = {
             uid,
+            kind: 'comment',
             issue_id: incoming.id,
             issue_code: incoming.issue_code,
             title: incoming.title,
             facility_name: incoming.facility_name,
             author_name: comment.author_name,
             comment_preview: comment.body,
+            openInMyIssues: isMySubmission && !isAssignedToMe,
             timestamp,
             read: false,
           };
@@ -330,6 +342,37 @@ export function NotificationBell() {
               });
             }
           }
+        }
+
+        // Notify Trainer / Support / Admin when someone updates a concern they submitted themselves
+        if (
+          payload.event === 'issue_updated' &&
+          payload.attachment_uploaded !== true &&
+          String(incoming.reported_by_id) === String(user.id) &&
+          String(incoming.assigned_to_id || '') !== String(user.id) &&
+          String(payload.reassigned_by_id || '') !== String(user.id)
+        ) {
+          const timestamp = incoming.updated_at || new Date().toISOString();
+          const uid = `my-status-${incoming.id}-${incoming.status}-${incoming.assigned_to_id || 'none'}-${timestamp}`;
+          const entry = {
+            uid,
+            kind: 'status',
+            issue_id: incoming.id,
+            issue_code: incoming.issue_code,
+            title: incoming.title,
+            status: incoming.status,
+            assigned_to_name: incoming.assigned_to_name || 'Any Available',
+            openInMyIssues: true,
+            timestamp,
+            read: false,
+          };
+          setStaffReplyNotifs((prev) => {
+            if (prev.some((item) => item.uid === uid)) return prev;
+            const next = [entry, ...prev].slice(0, 20);
+            saveStoredNotifs(getStaffReplyStorageKey(user.id), next);
+            return next;
+          });
+          playAlertChime({ respectMute: true });
         }
       }
 
@@ -505,6 +548,11 @@ export function NotificationBell() {
     setOpen(false);
     const params = new URLSearchParams({ issue: String(reply.issue_id) });
     if (reply.issue_code) params.set('code', reply.issue_code);
+    if (reply.openInMyIssues) {
+      if (reply.kind === 'comment') params.set('replies', '1');
+      navigate(`/my-issues?${params.toString()}`);
+      return;
+    }
     navigate(`/dashboard?${params.toString()}`);
   }
 
@@ -645,19 +693,23 @@ export function NotificationBell() {
                               <div className="notif-item__ids">
                                 <span className="notif-item__unread-dot" aria-hidden="true" />
                                 <span className="notif-item__code mono">{reply.issue_code}</span>
-                                <span className="notif-item__tag notif-item__tag--reply">
-                                  {reply.kind === 'reassigned' ? (
-                                    <>
-                                      <UserCheck size={10} aria-hidden="true" />
-                                      <span>Forwarded</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <MessageSquare size={10} aria-hidden="true" />
-                                      <span>New Reply</span>
-                                    </>
-                                  )}
-                                </span>
+                                {reply.kind === 'status' ? (
+                                  <StatusBadge status={reply.status} />
+                                ) : (
+                                  <span className="notif-item__tag notif-item__tag--reply">
+                                    {reply.kind === 'reassigned' ? (
+                                      <>
+                                        <UserCheck size={10} aria-hidden="true" />
+                                        <span>Forwarded</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <MessageSquare size={10} aria-hidden="true" />
+                                        <span>New Reply</span>
+                                      </>
+                                    )}
+                                  </span>
+                                )}
                               </div>
                               <span className="notif-item__time mono">
                                 <Clock size={11} aria-hidden="true" />
@@ -665,9 +717,18 @@ export function NotificationBell() {
                               </span>
                             </div>
                             <div className="notif-item__summary">{reply.title}</div>
-                            <div className="notif-item__reply-preview">
-                              <strong>{reply.author_name}:</strong> {reply.comment_preview}
-                            </div>
+                            {reply.kind === 'status' ? (
+                              <div className="notif-item__footer">
+                                <span className="notif-item__facility">
+                                  <UserCheck size={12} aria-hidden="true" />
+                                  <span>Handled by {reply.assigned_to_name}</span>
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="notif-item__reply-preview">
+                                <strong>{reply.author_name}:</strong> {reply.comment_preview}
+                              </div>
+                            )}
                           </button>
                         </li>
                       );
