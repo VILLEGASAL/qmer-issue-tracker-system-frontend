@@ -9,6 +9,7 @@ import {
   Clock,
   MessageSquare,
   UserCheck,
+  X,
 } from 'lucide-react';
 import { api } from '../../api/client.js';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -563,8 +564,8 @@ export function NotificationBell() {
               <span className="notif-popover__count mono">{badgeCount}</span>
             </div>
 
-            {isStaffMode && unreadStaffReplyCount > 0 && (
-              <div className="notif-popover__header-actions">
+            <div className="notif-popover__header-actions">
+              {isStaffMode && unreadStaffReplyCount > 0 && (
                 <button
                   type="button"
                   className="notif-popover__header-btn"
@@ -572,30 +573,40 @@ export function NotificationBell() {
                 >
                   Clear replies
                 </button>
-              </div>
-            )}
+              )}
 
-            {isReporterMode && reporterNotifs.length > 0 && (
-              <div className="notif-popover__header-actions">
-                {unreadReporterCount > 0 && (
+              {isReporterMode && reporterNotifs.length > 0 && (
+                <>
+                  {unreadReporterCount > 0 && (
+                    <button
+                      type="button"
+                      className="notif-popover__header-btn"
+                      onClick={handleMarkAllRead}
+                    >
+                      <CheckCheck size={12} aria-hidden="true" />
+                      <span>Mark read</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="notif-popover__header-btn"
-                    onClick={handleMarkAllRead}
+                    onClick={handleClearReporterNotifs}
                   >
-                    <CheckCheck size={12} aria-hidden="true" />
-                    <span>Mark read</span>
+                    Clear
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="notif-popover__header-btn"
-                  onClick={handleClearReporterNotifs}
-                >
-                  Clear
-                </button>
-              </div>
-            )}
+                </>
+              )}
+
+              <button
+                type="button"
+                className="notif-popover__close-btn"
+                onClick={() => setOpen(false)}
+                aria-label="Close notifications"
+                title="Close"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
           </header>
 
           <div className="notif-popover__body">
