@@ -122,8 +122,8 @@ export function AppShell() {
         <div className="app-shell__brand">
           <div className="app-shell__brand-identity">
             <img
-              src="/qmer-logo.png"
-              alt="QMeR logo"
+              src="/qmer-system-support-logo.png"
+              alt="QMeR System Support logo"
               className="app-shell__brand-logo"
             />
             <div className="app-shell__brand-text">

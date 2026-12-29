@@ -9,11 +9,11 @@
  * 4. HTML navigations are strictly network-first, falling back only to /offline.html when offline.
  */
 
-const STATIC_CACHE = 'qmer-static-v1';
+const STATIC_CACHE = 'qmer-static-v2';
 const PRECACHE_URLS = [
   '/offline.html',
   '/manifest.webmanifest',
-  '/qmer-logo.png',
+  '/qmer-system-support-logo.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/notification_sound.wav',

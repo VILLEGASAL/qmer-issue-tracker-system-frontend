@@ -34,7 +34,7 @@
 }
 
 .app-shell__brand {
-  min-height: 74px;
+  min-height: 82px;
   padding: var(--space-3) var(--space-4);
   display: flex;
   align-items: center;
@@ -50,11 +50,11 @@
 }
 
 .app-shell__brand-logo {
-  width: 50px;
-  height: 50px;
-  object-fit: cover;
-  border-radius: 50%;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
   flex-shrink: 0;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.28));
 }
 
 .app-shell__brand-text {

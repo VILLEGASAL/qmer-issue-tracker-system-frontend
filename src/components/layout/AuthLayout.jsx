@@ -14,8 +14,8 @@ export function AuthLayout({
         <div className={`auth-crest-card auth-crest-card--${size}`}>
           <div className="auth-crest-card__emblem-wrap">
             <img
-              src="/qmer-logo.png"
-              alt="Province of Leyte — QMeR Quick Medical Record System"
+              src="/qmer-system-support-logo.png"
+              alt="Province of Leyte — QMeR System Support"
               className="auth-crest-card__logo"
             />
           </div>
@@ -43,8 +43,8 @@ export function AuthLayout({
           <aside className="auth-split-card__brand" aria-label="QMeR branding">
             <div className="auth-split-card__brand-center">
               <img
-                src="/qmer-logo.png"
-                alt="Province of Leyte — QMeR Quick Medical Record System"
+                src="/qmer-system-support-logo.png"
+                alt="Province of Leyte — QMeR System Support"
                 className="auth-split-card__logo"
               />
               <div className="auth-split-card__titles">
@@ -76,8 +76,8 @@ export function AuthLayout({
       <div className="auth-card">
         <header className="auth-card__brand">
           <img
-            src="/qmer-logo.png"
-            alt="QMeR logo"
+            src="/qmer-system-support-logo.png"
+            alt="QMeR System Support logo"
             className="auth-card__brand-logo"
           />
           <div>
