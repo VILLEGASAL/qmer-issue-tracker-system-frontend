@@ -237,18 +237,9 @@ export function DashboardPage() {
     return () => controller.abort();
   }, [fetchDashboardData]);
 
-  // Live WebSocket updates + reconnect recovery
+  // Live WebSocket updates + reconnect recovery (chime is handled globally in NotificationBell)
   useEffect(() => {
-    const unsubEvents = subscribeIssueEvents((payload) => {
-      if (payload?.event === 'issue_created' && soundEnabledRef.current) {
-        const incoming = payload?.issue;
-        const assignedToMe =
-          incoming && String(incoming.assigned_to_id || '') === String(user?.id || '');
-        const isUnassigned = incoming && incoming.assigned_to_id === null;
-        if (assignedToMe || (isUnassigned && !isTrainer)) {
-          playAlertChime();
-        }
-      }
+    const unsubEvents = subscribeIssueEvents(() => {
       fetchDashboardData();
     });
 
@@ -260,7 +251,7 @@ export function DashboardPage() {
       unsubEvents();
       unsubReconnect();
     };
-  }, [subscribeIssueEvents, subscribeReconnect, fetchDashboardData, user?.id, isTrainer]);
+  }, [subscribeIssueEvents, subscribeReconnect, fetchDashboardData]);
 
   const activeTotalCount = Math.max(0, (stats.total || 0) - (stats.done || 0));
   const detailIssue = useMemo(() => {

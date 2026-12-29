@@ -229,7 +229,7 @@ export function NotificationBell() {
             saveStoredNotifs(getReporterStorageKey(user.id), next);
             return next;
           });
-          playAlertChime();
+          playAlertChime({ respectMute: true });
           return;
         }
 
@@ -257,7 +257,7 @@ export function NotificationBell() {
             saveStoredNotifs(getStaffReplyStorageKey(user.id), next);
             return next;
           });
-          playAlertChime();
+          playAlertChime({ respectMute: true });
           return;
         }
         return;
@@ -275,6 +275,18 @@ export function NotificationBell() {
             : [incoming, ...prev];
         });
 
+        // Play chime on ANY page when a new concern is submitted for this staff member
+        if (
+          payload.event === 'issue_created' &&
+          String(incoming.reported_by_id || '') !== String(user.id)
+        ) {
+          const assignedToMe = String(incoming.assigned_to_id || '') === String(user.id);
+          const isUnassigned = incoming.assigned_to_id === null;
+          if (assignedToMe || (isUnassigned && user.role !== 'trainer')) {
+            playAlertChime({ respectMute: true });
+          }
+        }
+
         // Play notification sound (and add clickable bell alert) when an issue is
         // reassigned/forwarded to this Support Staff, Admin, or Trainer.
         if (
@@ -288,7 +300,7 @@ export function NotificationBell() {
             (user.role === 'support' || user.role === 'admin');
 
           if (assignedToMe || forwardedToAnySupport) {
-            playAlertChime();
+            playAlertChime({ respectMute: true });
 
             // If it isn't already in Pending Concerns, surface a clickable bell entry too.
             if (incoming.status !== 'pending') {
@@ -323,6 +335,7 @@ export function NotificationBell() {
       if (
         isReporterMode &&
         payload.event === 'issue_updated' &&
+        payload.attachment_uploaded !== true &&
         String(incoming.reported_by_id) === String(user.id)
       ) {
         const timestamp = incoming.updated_at || new Date().toISOString();
