@@ -7,7 +7,6 @@ import {
   ClipboardList,
   Lightbulb,
   Send,
-  Sparkles,
   UserCheck,
 } from 'lucide-react';
 import { api } from '../api/client.js';
@@ -396,7 +395,26 @@ export function SubmitIssuePage() {
                 disabled={submitting}
               >
                 <span className="submit-staff-option__avatar submit-staff-option__avatar--any">
-                  <Sparkles size={16} aria-hidden="true" />
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="9.5" r="2.3" opacity="0.82" />
+                    <path
+                      d="M2 18.5c0-2.1 1.6-3.6 3.7-3.6.7 0 1.4.2 1.9.5-.8 1-1.3 2.2-1.3 3.6H2v-.5z"
+                      opacity="0.82"
+                    />
+                    <circle cx="18.5" cy="9.5" r="2.3" opacity="0.82" />
+                    <path
+                      d="M22 18.5c0-2.1-1.6-3.6-3.7-3.6-.7 0-1.4.2-1.9.5.8 1 1.3 2.2 1.3 3.6H22v-.5z"
+                      opacity="0.82"
+                    />
+                    <circle cx="12" cy="7.5" r="3.2" />
+                    <path d="M7.2 19c0-2.7 2.1-4.6 4.8-4.6s4.8 1.9 4.8 4.6v.5H7.2V19z" />
+                  </svg>
                 </span>
                 <span className="submit-staff-option__body">
                   <span className="submit-staff-option__name">Any Available Support</span>
