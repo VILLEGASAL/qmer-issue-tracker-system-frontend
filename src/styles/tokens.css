@@ -66,8 +66,8 @@
   --status-done-text: #0F766E;
 
   /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --text-xs: 0.75rem;      /* 12px */
   --text-sm: 0.875rem;     /* 14px */
@@ -87,11 +87,13 @@
   --space-8: 32px;
   --space-10: 40px;
 
-  /* Radii (Tight, Utilitarian) */
+  /* Radii */
   --radius-sm: 4px;
-  --radius-md: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
 
-  /* Elevation (Overlays Only) */
+  /* Elevation */
+  --shadow-sm: 0 1px 3px rgba(18, 19, 88, 0.05), 0 1px 2px rgba(18, 19, 88, 0.03);
   --shadow-overlay: 0 4px 12px rgba(18, 19, 88, 0.08);
   --shadow-drawer: 0 8px 24px rgba(18, 19, 88, 0.16);
 

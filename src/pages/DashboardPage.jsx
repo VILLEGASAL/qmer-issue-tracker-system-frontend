@@ -653,9 +653,9 @@ export function DashboardPage() {
                   <p className="grid-issue-card__desc">{issue.description}</p>
 
                   <div className="grid-issue-card__meta">
-                    <span className="grid-issue-card__meta-item">
+                    <span className="grid-issue-card__facility-chip">
                       <Building2 size={12} aria-hidden="true" />
-                      <strong>{issue.facility_name}</strong>
+                      <span>{issue.facility_name}</span>
                     </span>
                     <span className="grid-issue-card__meta-item">
                       <User size={12} aria-hidden="true" />
@@ -729,7 +729,7 @@ export function DashboardPage() {
                   )}
 
                   <Button
-                    variant="secondary"
+                    variant="primary"
                     size="sm"
                     onClick={() => setDetailIssueId(issue.id)}
                   >

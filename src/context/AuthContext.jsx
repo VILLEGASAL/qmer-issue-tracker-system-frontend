@@ -99,6 +99,7 @@ export function AuthProvider({ children }) {
       first_name,
       last_name,
       middle_name = null,
+      role = 'focal_person',
       facility_id = null,
     }) => {
       const payload = {
@@ -107,7 +108,8 @@ export function AuthProvider({ children }) {
         first_name: first_name.trim().toUpperCase(),
         last_name: last_name.trim().toUpperCase(),
         middle_name: middle_name && middle_name.trim() ? middle_name.trim().toUpperCase() : null,
-        facility_id: facility_id || null,
+        role,
+        facility_id: role === 'focal_person' ? facility_id || null : null,
       };
 
       return api.post('/api/v1/auth/register', payload, { auth: false });

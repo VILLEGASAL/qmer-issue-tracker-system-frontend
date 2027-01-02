@@ -1,15 +1,33 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff } from 'lucide-react';
 import { api } from '../api/client.js';
 import { getDefaultRouteForRole, useAuth } from '../context/AuthContext.jsx';
 import { AuthLayout } from '../components/layout/AuthLayout.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog.jsx';
+import './RegisterPage.css';
+
+const ROLE_CONFIG = {
+  focal_person: {
+    label: 'Focal Person',
+    subtitle: 'Enter your details and select your assigned hospital or RHU.',
+    mascots: ['/male_focal.png', '/female_focal.png'],
+  },
+  trainer: {
+    label: 'Trainer',
+    subtitle: 'Enter your details below — no facility selection is required for trainers.',
+    mascots: ['/male_trainer.png', '/female_trainer.png'],
+  },
+};
 
 export function RegisterPage() {
   const { register, isAuthenticated, user } = useAuth();
+
+  // Onboarding step: 1 = Choose Role, 2 = Fill Details
+  const [step, setStep] = useState(1);
+  const [selectedRole, setSelectedRole] = useState(null); // 'focal_person' | 'trainer'
 
   const [facilities, setFacilities] = useState([]);
   const [facilitiesLoading, setFacilitiesLoading] = useState(true);
@@ -65,6 +83,22 @@ export function RegisterPage() {
     return <Navigate to={target} replace />;
   }
 
+  function handleSelectRole(roleKey) {
+    setSelectedRole(roleKey);
+    setStep(2);
+    setFieldErrors({});
+    setSubmitError('');
+    if (roleKey === 'trainer') {
+      setSelectedFacility('');
+    }
+  }
+
+  function handleBackToRoleStep() {
+    setStep(1);
+    setFieldErrors({});
+    setSubmitError('');
+  }
+
   function validate() {
     const errors = {};
     const trimmedUser = username.trim();
@@ -76,7 +110,7 @@ export function RegisterPage() {
       errors.lastName = 'Last name is required.';
     }
 
-    if (!selectedFacility) {
+    if (selectedRole === 'focal_person' && !selectedFacility) {
       errors.facility = 'Please select your hospital or RHU.';
     }
 
@@ -119,12 +153,13 @@ export function RegisterPage() {
     setSubmitError('');
     try {
       const payload = {
+        role: selectedRole,
         first_name: firstName.trim().toUpperCase(),
         last_name: lastName.trim().toUpperCase(),
         middle_name: middleName.trim() ? middleName.trim().toUpperCase() : null,
         username: username.trim().toLowerCase(),
         password,
-        facility_id: selectedFacility,
+        facility_id: selectedRole === 'focal_person' ? selectedFacility : null,
       };
 
       const created = await register(payload);
@@ -134,6 +169,7 @@ export function RegisterPage() {
       setRegisteredAccount({
         username: created?.username || username.trim().toLowerCase(),
         fullName: created?.full_name || `${firstName.trim()} ${lastName.trim()}`,
+        role: created?.role || selectedRole,
       });
     } catch (err) {
       setConfirmRegisterOpen(false);
@@ -144,12 +180,14 @@ export function RegisterPage() {
   }
 
   if (registeredAccount) {
+    const roleLabel =
+      registeredAccount.role === 'trainer' ? 'Trainer' : 'Focal Person';
     return (
       <AuthLayout
         layout="crest"
         size="md"
         title="Registration Submitted"
-        subtitle="Your focal person account is awaiting administrator whitelisting."
+        subtitle={`Your ${roleLabel.toLowerCase()} account is awaiting administrator whitelisting.`}
         footer={
           <>
             Already activated? <Link to="/login">Return to Sign In</Link>
@@ -157,9 +195,10 @@ export function RegisterPage() {
         }
       >
         <Alert variant="success" title="Pending Admin Approval">
-          Account <strong className="mono">{registeredAccount.username}</strong> has been created
-          with inactive status. Once a QMER system administrator activates your account, you will
-          be able to sign in and report EMR issues.
+          Your <strong>{roleLabel}</strong> account{' '}
+          <strong className="mono">{registeredAccount.username}</strong> has been created with
+          pending status. Once a QMeR system administrator whitelists your account, you will be
+          able to sign in.
         </Alert>
 
         <div className="form-actions">
@@ -173,223 +212,364 @@ export function RegisterPage() {
     );
   }
 
+  const activeRoleMeta = selectedRole ? ROLE_CONFIG[selectedRole] : null;
+
   return (
     <AuthLayout
       layout="crest"
       size="lg"
-      title="Register Focal Person"
-      subtitle="Create a health facility focal person account to report EMR concerns."
+      title={step === 1 ? 'Create Your Account' : `${activeRoleMeta?.label} Registration`}
+      subtitle={
+        step === 1
+          ? 'First, choose your role in QMeR System Support.'
+          : activeRoleMeta?.subtitle
+      }
       footer={
         <>
           Already have an account? <Link to="/login">Sign in</Link>
         </>
       }
     >
-      {submitError && (
-        <Alert variant="error" title="Registration failed" onDismiss={() => setSubmitError('')}>
-          {submitError}
-        </Alert>
-      )}
+      {/* 2-Step Onboarding Progress Indicator */}
+      <div className="register-stepper" aria-label="Registration steps">
+        <span
+          className={`register-step-pill ${
+            step === 1 ? 'register-step-pill--active' : 'register-step-pill--done'
+          }`}
+        >
+          {step > 1 && <Check size={12} aria-hidden="true" />}
+          <span>1. Choose Role</span>
+        </span>
+        <span className="register-step-sep" aria-hidden="true">
+          /
+        </span>
+        <span
+          className={`register-step-pill ${step === 2 ? 'register-step-pill--active' : ''}`}
+        >
+          <span>2. Account Details</span>
+        </span>
+      </div>
 
-      {facilitiesError && (
-        <Alert variant="error" title="Facilities unavailable">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-            <span>{facilitiesError}</span>
-            <Button variant="secondary" size="sm" onClick={() => loadFacilities()}>
-              Retry
+      {step === 1 ? (
+        <>
+          <div className="register-role-grid">
+            <button
+              type="button"
+              className="register-role-card"
+              onClick={() => handleSelectRole('focal_person')}
+            >
+              <div className="register-role-card__mascots" aria-hidden="true">
+                <img
+                  src="/male_focal.png"
+                  alt=""
+                  className="register-role-card__mascot"
+                />
+                <img
+                  src="/female_focal.png"
+                  alt=""
+                  className="register-role-card__mascot"
+                />
+              </div>
+              <span className="register-role-card__title">Focal Person</span>
+              <span className="register-role-card__desc">
+                Hospital or RHU staff who submits EMR concerns and tracks updates.
+              </span>
+              <span className="register-role-card__cta register-role-card__cta--focal">
+                <span>Continue as Focal Person</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="register-role-card"
+              onClick={() => handleSelectRole('trainer')}
+            >
+              <div className="register-role-card__mascots" aria-hidden="true">
+                <img
+                  src="/male_trainer.png"
+                  alt=""
+                  className="register-role-card__mascot"
+                />
+                <img
+                  src="/female_trainer.png"
+                  alt=""
+                  className="register-role-card__mascot"
+                />
+              </div>
+              <span className="register-role-card__title">Trainer</span>
+              <span className="register-role-card__desc">
+                Field trainer who assists facilities and escalates issues to Support.
+              </span>
+              <span className="register-role-card__cta register-role-card__cta--trainer">
+                <span>Continue as Trainer</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </span>
+            </button>
+          </div>
+
+          <p className="register-whitelist-note">
+            All newly registered Focal Person and Trainer accounts undergo administrator
+            whitelisting before sign-in is enabled.
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="register-selected-banner">
+            <div className="register-selected-banner__left">
+              <div className="register-selected-banner__mascots" aria-hidden="true">
+                <img src={activeRoleMeta.mascots[0]} alt="" />
+                <img src={activeRoleMeta.mascots[1]} alt="" />
+              </div>
+              <div className="register-selected-banner__meta">
+                <span className="register-selected-banner__kicker">Registering as</span>
+                <span className="register-selected-banner__role">
+                  {activeRoleMeta.label}
+                  {selectedRole === 'trainer' ? ' (No facility needed)' : ''}
+                </span>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleBackToRoleStep}
+              disabled={submitting}
+            >
+              <ArrowLeft size={13} aria-hidden="true" />
+              <span>Change Role</span>
             </Button>
           </div>
-        </Alert>
-      )}
 
-      <form className="form-stack" onSubmit={handleSubmit} noValidate>
-        <div className="form-row-2">
-          <div className="form-field">
-            <label htmlFor="reg-first-name" className="form-label">
-              First Name <span className="form-label__required">*</span>
-            </label>
-            <input
-              id="reg-first-name"
-              name="first_name"
-              type="text"
-              maxLength={100}
-              autoComplete="given-name"
-              className={`form-input ${fieldErrors.firstName ? 'form-input--error' : ''}`}
-              placeholder="e.g., MARIA"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value.toUpperCase())}
-              disabled={submitting}
-            />
-            {fieldErrors.firstName && <span className="form-error">{fieldErrors.firstName}</span>}
-          </div>
+          {submitError && (
+            <Alert variant="error" title="Registration failed" onDismiss={() => setSubmitError('')}>
+              {submitError}
+            </Alert>
+          )}
 
-          <div className="form-field">
-            <label htmlFor="reg-last-name" className="form-label">
-              Last Name <span className="form-label__required">*</span>
-            </label>
-            <input
-              id="reg-last-name"
-              name="last_name"
-              type="text"
-              maxLength={100}
-              autoComplete="family-name"
-              className={`form-input ${fieldErrors.lastName ? 'form-input--error' : ''}`}
-              placeholder="e.g., SANTOS"
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value.toUpperCase())}
-              disabled={submitting}
-            />
-            {fieldErrors.lastName && <span className="form-error">{fieldErrors.lastName}</span>}
-          </div>
-        </div>
-
-        <div className="form-field">
-          <label htmlFor="reg-middle-name" className="form-label">
-            Middle Name <span className="form-hint">(Optional)</span>
-          </label>
-          <input
-            id="reg-middle-name"
-            name="middle_name"
-            type="text"
-            maxLength={100}
-            autoComplete="additional-name"
-            className="form-input"
-            placeholder="Optional"
-            value={middleName}
-            onChange={(e) => setMiddleName(e.target.value.toUpperCase())}
-            disabled={submitting}
-          />
-        </div>
-
-        <div className="form-field">
-          <label htmlFor="reg-facility" className="form-label">
-            Hospital / RHU <span className="form-label__required">*</span>
-          </label>
-          <select
-            id="reg-facility"
-            name="facility_id"
-            className={`form-select ${fieldErrors.facility ? 'form-select--error' : ''}`}
-            value={selectedFacility}
-            onChange={(e) => setSelectedFacility(e.target.value)}
-            disabled={submitting || facilitiesLoading || facilities.length === 0}
-          >
-            <option value="">
-              {facilitiesLoading
-                ? 'Loading facilities...'
-                : facilities.length === 0
-                  ? 'No active facilities available'
-                  : 'Select your hospital or RHU'}
-            </option>
-            {facilities.map((facility) => (
-              <option key={facility.id} value={facility.id}>
-                {facility.facility_name}
-              </option>
-            ))}
-          </select>
-          {fieldErrors.facility && <span className="form-error">{fieldErrors.facility}</span>}
-        </div>
-
-        <div className="form-field">
-          <label htmlFor="reg-username" className="form-label">
-            Username <span className="form-label__required">*</span>
-          </label>
-          <input
-            id="reg-username"
-            name="username"
-            type="text"
-            maxLength={100}
-            autoComplete="username"
-            className={`form-input ${fieldErrors.username ? 'form-input--error' : ''}`}
-            placeholder="e.g., maria.santos (no spaces)"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            disabled={submitting}
-          />
-          {fieldErrors.username && <span className="form-error">{fieldErrors.username}</span>}
-        </div>
-
-        <div className="form-row-2">
-          <div className="form-field">
-            <label htmlFor="reg-password" className="form-label">
-              Password <span className="form-label__required">*</span>
-            </label>
-            <div className="form-input-group">
-              <input
-                id="reg-password"
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                maxLength={128}
-                autoComplete="new-password"
-                className={`form-input ${fieldErrors.password ? 'form-input--error' : ''}`}
-                placeholder="At least 8 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={submitting}
-              />
-              <button
-                type="button"
-                className="form-input-toggle"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                tabIndex={-1}
+          {selectedRole === 'focal_person' && facilitiesError && (
+            <Alert variant="error" title="Facilities unavailable">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
               >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
-            {fieldErrors.password && <span className="form-error">{fieldErrors.password}</span>}
-          </div>
+                <span>{facilitiesError}</span>
+                <Button variant="secondary" size="sm" onClick={() => loadFacilities()}>
+                  Retry
+                </Button>
+              </div>
+            </Alert>
+          )}
 
-          <div className="form-field">
-            <label htmlFor="reg-confirm-password" className="form-label">
-              Confirm Password <span className="form-label__required">*</span>
-            </label>
-            <input
-              id="reg-confirm-password"
-              name="confirm_password"
-              type={showPassword ? 'text' : 'password'}
-              maxLength={128}
-              autoComplete="new-password"
-              className={`form-input ${fieldErrors.confirmPassword ? 'form-input--error' : ''}`}
-              placeholder="Re-enter password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              disabled={submitting}
-            />
-            {fieldErrors.confirmPassword && (
-              <span className="form-error">{fieldErrors.confirmPassword}</span>
+          <form className="form-stack" onSubmit={handleSubmit} noValidate>
+            {selectedRole === 'focal_person' && (
+              <div className="form-field">
+                <label htmlFor="reg-facility" className="form-label">
+                  Hospital / RHU <span className="form-label__required">*</span>
+                </label>
+                <select
+                  id="reg-facility"
+                  name="facility_id"
+                  className={`form-select ${fieldErrors.facility ? 'form-select--error' : ''}`}
+                  value={selectedFacility}
+                  onChange={(e) => setSelectedFacility(e.target.value)}
+                  disabled={submitting || facilitiesLoading || facilities.length === 0}
+                >
+                  <option value="">
+                    {facilitiesLoading
+                      ? 'Loading facilities...'
+                      : facilities.length === 0
+                        ? 'No active facilities available'
+                        : 'Select your hospital or RHU'}
+                  </option>
+                  {facilities.map((facility) => (
+                    <option key={facility.id} value={facility.id}>
+                      {facility.facility_name}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.facility && <span className="form-error">{fieldErrors.facility}</span>}
+              </div>
             )}
-          </div>
-        </div>
 
-        <div className="form-actions">
-          <Button type="submit" variant="primary" loading={submitting}>
-            Create Account
-          </Button>
-          <span className="form-hint" style={{ textAlign: 'center' }}>
-            New accounts require administrator activation before signing in.
-          </span>
-        </div>
-      </form>
+            <div className="form-row-2">
+              <div className="form-field">
+                <label htmlFor="reg-first-name" className="form-label">
+                  First Name <span className="form-label__required">*</span>
+                </label>
+                <input
+                  id="reg-first-name"
+                  name="first_name"
+                  type="text"
+                  maxLength={100}
+                  autoComplete="given-name"
+                  className={`form-input ${fieldErrors.firstName ? 'form-input--error' : ''}`}
+                  placeholder="e.g., MARIA"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value.toUpperCase())}
+                  disabled={submitting}
+                />
+                {fieldErrors.firstName && (
+                  <span className="form-error">{fieldErrors.firstName}</span>
+                )}
+              </div>
 
-      <ConfirmDialog
-        isOpen={confirmRegisterOpen}
-        title="Confirm Account Registration"
-        confirmLabel="Create Account"
-        confirmVariant="primary"
-        loading={submitting}
-        onCancel={() => setConfirmRegisterOpen(false)}
-        onConfirm={handleConfirmRegister}
-      >
-        Submit focal person registration for{' '}
-        <strong>
-          {[firstName.trim(), middleName.trim(), lastName.trim()].filter(Boolean).join(' ')}
-        </strong>{' '}
-        (<span className="mono">@{username.trim().toLowerCase()}</span>) under{' '}
-        <strong>
-          {facilities.find((f) => f.id === selectedFacility)?.facility_name || 'selected facility'}
-        </strong>
-        ? Your account will require administrator activation before signing in.
-      </ConfirmDialog>
+              <div className="form-field">
+                <label htmlFor="reg-last-name" className="form-label">
+                  Last Name <span className="form-label__required">*</span>
+                </label>
+                <input
+                  id="reg-last-name"
+                  name="last_name"
+                  type="text"
+                  maxLength={100}
+                  autoComplete="family-name"
+                  className={`form-input ${fieldErrors.lastName ? 'form-input--error' : ''}`}
+                  placeholder="e.g., SANTOS"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value.toUpperCase())}
+                  disabled={submitting}
+                />
+                {fieldErrors.lastName && <span className="form-error">{fieldErrors.lastName}</span>}
+              </div>
+            </div>
+
+            <div className="form-row-2">
+              <div className="form-field">
+                <label htmlFor="reg-middle-name" className="form-label">
+                  Middle Name <span className="form-hint">(Optional)</span>
+                </label>
+                <input
+                  id="reg-middle-name"
+                  name="middle_name"
+                  type="text"
+                  maxLength={100}
+                  autoComplete="additional-name"
+                  className="form-input"
+                  placeholder="Optional"
+                  value={middleName}
+                  onChange={(e) => setMiddleName(e.target.value.toUpperCase())}
+                  disabled={submitting}
+                />
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="reg-username" className="form-label">
+                  Username <span className="form-label__required">*</span>
+                </label>
+                <input
+                  id="reg-username"
+                  name="username"
+                  type="text"
+                  maxLength={100}
+                  autoComplete="username"
+                  className={`form-input ${fieldErrors.username ? 'form-input--error' : ''}`}
+                  placeholder="e.g., maria.santos"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  disabled={submitting}
+                />
+                {fieldErrors.username && <span className="form-error">{fieldErrors.username}</span>}
+              </div>
+            </div>
+
+            <div className="form-row-2">
+              <div className="form-field">
+                <label htmlFor="reg-password" className="form-label">
+                  Password <span className="form-label__required">*</span>
+                </label>
+                <div className="form-input-group">
+                  <input
+                    id="reg-password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    maxLength={128}
+                    autoComplete="new-password"
+                    className={`form-input ${fieldErrors.password ? 'form-input--error' : ''}`}
+                    placeholder="At least 8 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={submitting}
+                  />
+                  <button
+                    type="button"
+                    className="form-input-toggle"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    tabIndex={-1}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                {fieldErrors.password && <span className="form-error">{fieldErrors.password}</span>}
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="reg-confirm-password" className="form-label">
+                  Confirm Password <span className="form-label__required">*</span>
+                </label>
+                <input
+                  id="reg-confirm-password"
+                  name="confirm_password"
+                  type={showPassword ? 'text' : 'password'}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  className={`form-input ${fieldErrors.confirmPassword ? 'form-input--error' : ''}`}
+                  placeholder="Re-enter password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  disabled={submitting}
+                />
+                {fieldErrors.confirmPassword && (
+                  <span className="form-error">{fieldErrors.confirmPassword}</span>
+                )}
+              </div>
+            </div>
+
+            <div className="form-actions">
+              <Button type="submit" variant="primary" loading={submitting}>
+                Submit Registration for Approval
+              </Button>
+              <span className="form-hint" style={{ textAlign: 'center' }}>
+                New accounts require administrator whitelisting before signing in.
+              </span>
+            </div>
+          </form>
+
+          <ConfirmDialog
+            isOpen={confirmRegisterOpen}
+            title="Confirm Account Registration"
+            confirmLabel="Create Account"
+            confirmVariant="primary"
+            loading={submitting}
+            onCancel={() => setConfirmRegisterOpen(false)}
+            onConfirm={handleConfirmRegister}
+          >
+            Submit <strong>{activeRoleMeta?.label}</strong> registration for{' '}
+            <strong>
+              {[firstName.trim(), middleName.trim(), lastName.trim()].filter(Boolean).join(' ')}
+            </strong>{' '}
+            (<span className="mono">@{username.trim().toLowerCase()}</span>)
+            {selectedRole === 'focal_person' ? (
+              <>
+                {' '}
+                under{' '}
+                <strong>
+                  {facilities.find((f) => f.id === selectedFacility)?.facility_name ||
+                    'selected facility'}
+                </strong>
+              </>
+            ) : null}
+            ? Your account will require administrator whitelisting before signing in.
+          </ConfirmDialog>
+        </>
+      )}
     </AuthLayout>
   );
 }
