@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   AlertTriangle,
   Building2,
@@ -29,6 +29,7 @@ function getInitials(name, username) {
 
 export function SubmitIssuePage() {
   const { user } = useAuth();
+  const location = useLocation();
   const { supportStaff, onlineCount } = useLiveStream();
 
   // Official facilities dropdown (used when non-focal staff/admin submits)
@@ -44,7 +45,9 @@ export function SubmitIssuePage() {
     (user?.facility_name || '').toUpperCase()
   );
   const [assignedToId, setAssignedToId] = useState('');
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(() =>
+    (location.state?.prefillTitle || '').toUpperCase()
+  );
   const [description, setDescription] = useState('');
   const [isUrgent, setIsUrgent] = useState(false);
   const [attachments, setAttachments] = useState([]);

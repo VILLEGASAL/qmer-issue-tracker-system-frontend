@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   FilePlus2,
   ShieldCheck,
+  Stethoscope,
   Building2,
   Menu,
   X,
@@ -45,6 +46,12 @@ const NAV_ITEMS = [
     roles: ['focal_person', 'trainer', 'support', 'admin'],
   },
   {
+    to: '/ask-dr-q',
+    label: 'Ask Dr. Q',
+    icon: Stethoscope,
+    roles: ['focal_person', 'trainer', 'support', 'admin', 'super_admin'],
+  },
+  {
     to: '/admin',
     label: 'Admin Panel',
     icon: ShieldCheck,
@@ -64,6 +71,7 @@ const ROUTE_TITLES = {
   '/archived': 'Archived Issues',
   '/submit': 'Submit Issue',
   '/my-issues': 'My Submissions',
+  '/ask-dr-q': 'Ask Dr. Q',
   '/admin': 'Admin Account Management',
   '/admin/facilities': 'Facilities Management',
 };

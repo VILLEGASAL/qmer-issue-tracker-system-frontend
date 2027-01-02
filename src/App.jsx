@@ -12,6 +12,7 @@ import { SubmitIssuePage } from './pages/SubmitIssuePage.jsx';
 import { MySubmissionsPage } from './pages/MySubmissionsPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { ArchivedIssuesPage } from './pages/ArchivedIssuesPage.jsx';
+import { AskDrQPage } from './pages/AskDrQPage.jsx';
 
 function HomeRedirect() {
   const { isAuthenticated, user } = useAuth();
@@ -38,6 +39,18 @@ export default function App() {
         </Route>
 
         {/* Protected Application Routes */}
+        <Route
+          element={
+            <ProtectedRoute
+              allowedRoles={['focal_person', 'trainer', 'support', 'admin', 'super_admin']}
+            />
+          }
+        >
+          <Route element={<AppShell />}>
+            <Route path="/ask-dr-q" element={<AskDrQPage />} />
+          </Route>
+        </Route>
+
         <Route
           element={<ProtectedRoute allowedRoles={['focal_person', 'trainer', 'support', 'admin']} />}
         >
